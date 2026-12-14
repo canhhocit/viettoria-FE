@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   ChevronLeft,
@@ -28,6 +28,8 @@ import {
 } from '../../data/architecturalHotspots';
 import { CuratorLoupe } from '../heritage/CuratorLoupe';
 import { LiquidMediaSelector } from './LiquidMediaSelector';
+
+const KhueVanCacAssemblyViewer = React.lazy(() => import('./KhueVanCacAssemblyViewer'));
 
 interface ArchitecturalViewerProps {
   product: Product;
@@ -325,6 +327,11 @@ export const ArchitecturalViewer: React.FC<ArchitecturalViewerProps> = ({ produc
   const showTurntable = Boolean(turntableUrl && previewPlaying && !previewFailed && !modelLoaded);
   const isAutoRotating = autoRotate && !reducedMotion;
 
+  const isKhueVanCacAssembly = useMemo(() => {
+    const key = (product.slug || product.code || product.id || '').toLowerCase();
+    return key.includes('khue-van-cac') || key.includes('vt-hn-002');
+  }, [product.slug, product.code, product.id]);
+
   return (
     <div className="architectural-viewer-shell relative overflow-hidden border border-paper-border bg-paper-card shadow-sm">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-paper-border bg-header p-3.5 sm:p-4">
@@ -349,7 +356,7 @@ export const ArchitecturalViewer: React.FC<ArchitecturalViewerProps> = ({ produc
         />
 
         {/* Nút bật/tắt điểm khảo cứu cấu kiện kiến trúc & Tour tự động */}
-        {activeTab === '3d' && hotspots.length > 0 && (
+        {activeTab === '3d' && !isKhueVanCacAssembly && hotspots.length > 0 && (
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -401,6 +408,21 @@ export const ArchitecturalViewer: React.FC<ArchitecturalViewerProps> = ({ produc
       </header>
 
       {activeTab === '3d' ? (
+        isKhueVanCacAssembly ? (
+          <Suspense
+            fallback={
+              <div className="heritage-3d-dark-stage relative flex aspect-[4/3] sm:aspect-[16/10] items-center justify-center bg-forest-dark text-xs font-mono text-brass">
+                Đang khởi tạo không gian 3D tương tác Khuê Văn Các...
+              </div>
+            }
+          >
+            <KhueVanCacAssemblyViewer
+              modelUrl={modelUrl}
+              posterUrl={posterUrl}
+              productName={product.name}
+            />
+          </Suspense>
+        ) : (
         <div
           ref={viewportRef}
           className={`architectural-3d-stage heritage-3d-dark-stage group relative isolate aspect-[4/3] overflow-hidden sm:aspect-[16/10] ${lightingSettings.bgClass} ${isFullscreen ? 'architectural-3d-stage-fullscreen' : ''} transition-colors duration-500`}
@@ -762,6 +784,7 @@ export const ArchitecturalViewer: React.FC<ArchitecturalViewerProps> = ({ produc
             </div>
           )}
         </div>
+        )
       ) : (
         <div className="relative aspect-[16/10] overflow-hidden bg-paper flex flex-col justify-between">
           <div className="relative flex-1 w-full h-full overflow-hidden">
