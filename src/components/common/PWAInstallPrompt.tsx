@@ -159,11 +159,20 @@ export const PWAInstallPrompt: React.FC = () => {
       return;
     }
 
-    // Detect iOS
+    // Detect iOS & Mobile Device (only show install prompt on mobile/tablet)
     const ua = window.navigator.userAgent.toLowerCase();
     const isIOSDevice =
       /iphone|ipad|ipod/.test(ua) ||
       (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+    const isMobileUA = /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile/i.test(ua);
+    const isMobileTouchViewport =
+      window.matchMedia('(max-width: 767px)').matches &&
+      ('ontouchstart' in window || window.navigator.maxTouchPoints > 0);
+
+    if (!isIOSDevice && !isMobileUA && !isMobileTouchViewport) {
+      setDisplayState('hidden');
+      return;
+    }
     setIsIOS(isIOSDevice);
 
     // Capture native PWA install prompt event (Chromium / Android)
@@ -277,7 +286,7 @@ export const PWAInstallPrompt: React.FC = () => {
       {displayState === 'collapsed' && (
         <aside
           aria-label="Nút cài đặt ứng dụng"
-          className="fixed bottom-[74px] right-3 sm:right-6 z-50 animate-fade-up select-none"
+          className="md:hidden fixed bottom-[74px] right-3 sm:right-6 z-50 animate-fade-up select-none"
         >
           <div className="relative group">
             <button
@@ -313,7 +322,7 @@ export const PWAInstallPrompt: React.FC = () => {
       {displayState === 'expanded' && (
         <aside
           aria-label="Đề xuất cài đặt ứng dụng Viettoria"
-          className="fixed bottom-[74px] right-3 sm:right-6 z-50 max-w-[340px] w-[calc(100vw-24px)] animate-fade-up select-none"
+          className="md:hidden fixed bottom-[74px] right-3 sm:right-6 z-50 max-w-[340px] w-[calc(100vw-24px)] animate-fade-up select-none"
         >
           <div className="relative overflow-hidden rounded-xl border border-brass/70 bg-[#0D1C16]/95 p-3.5 sm:p-4 text-paper shadow-[0_16px_40px_rgba(13,28,22,0.8),0_0_24px_rgba(184,138,68,0.22)] backdrop-blur-xl">
             {/* Royal Gold Top Accent Line */}
