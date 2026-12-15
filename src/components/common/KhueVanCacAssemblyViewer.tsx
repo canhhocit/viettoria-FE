@@ -193,7 +193,7 @@ const PART_CATALOG: KhueVanCacPartMeta[] = [
     start: 0.80,
     duration: 0.14,
     travel: [0, 1.05, 0],
-    explodeOffset: [0, 0.85, 0],
+    explodeOffset: [0, 0.46, 0],
     description: 'Tầng mái dưới lợp ngói mũi hài cổ kính với bốn góc đao uốn cong nhẹ nhàng.',
   },
   {
@@ -204,7 +204,7 @@ const PART_CATALOG: KhueVanCacPartMeta[] = [
     start: 0.87,
     duration: 0.13,
     travel: [0, 1.2, 0],
-    explodeOffset: [0, 1.32, 0],
+    explodeOffset: [0, 0.76, 0],
     description: 'Tầng mái thượng đỉnh hoàn thiện dáng vẻ thanh tao đặc trưng của kiến trúc Thăng Long thế kỷ XIX.',
   },
 ];
@@ -383,7 +383,18 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
   const handleToggleExplode = () => {
     setIsAssembling(false);
     setPhase(1);
-    setExplodeFactor((prev) => (prev > 0.5 ? 0 : 1));
+    const next = explodeFactor > 0.5 ? 0 : 1;
+    setExplodeFactor(next);
+    if (next > 0.5) {
+      cameraTweenRef.current = {
+        active: true,
+        targetPos: new THREE.Vector3(3.65, 2.55, 3.75),
+        targetLook: new THREE.Vector3(0, 1.22, 0),
+        progress: 0,
+      };
+    } else {
+      focusCameraOnPart(null);
+    }
   };
 
   const handleResetView = () => {
@@ -444,9 +455,9 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
@@ -549,6 +560,30 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
 
             const origMat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
             const mat = origMat ? origMat.clone() : new THREE.MeshStandardMaterial({ color: 0x995544 });
+
+            // Photorealistic heritage material palette by architectural part role
+            if (meta.nodeName.includes('De_Nen_Da')) {
+              mat.color.setHex(0x5b5e59); // Đá xanh Thanh Hóa trầm
+              mat.roughness = 0.88;
+              mat.metalness = 0.04;
+            } else if (meta.nodeName.includes('Tru_Da')) {
+              mat.color.setHex(0x8c4b37); // Gạch vồ cổ Thăng Long
+              mat.roughness = 0.82;
+              mat.metalness = 0.03;
+            } else if (
+              meta.nodeName.includes('San_Va_Lan_Can') ||
+              meta.nodeName.includes('Cot_Goc') ||
+              meta.nodeName.includes('Tuong')
+            ) {
+              mat.color.setHex(0x732018); // Gỗ lim sơn son truyền thống
+              mat.roughness = 0.42;
+              mat.metalness = 0.08;
+            } else if (meta.nodeName.includes('Mai_')) {
+              mat.color.setHex(0x54291d); // Ngói mũi hài đất nung sẫm
+              mat.roughness = 0.68;
+              mat.metalness = 0.05;
+            }
+
             mat.roughnessMap = noiseTex;
             mat.bumpMap = noiseTex;
             mat.bumpScale = 0.003;
@@ -1042,7 +1077,7 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
       {/* Bottom Center: Assembly Scrubber & Action Bar */}
       {loaded && (
         <div className="pointer-events-none absolute inset-x-2 bottom-2.5 sm:inset-x-4 sm:bottom-3.5 z-20 flex justify-center">
-          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 sm:gap-3 rounded-full border border-brass/55 bg-[#0D1C16]/92 px-3 py-1.5 sm:px-4 sm:py-2 text-paper shadow-2xl backdrop-blur-md">
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 sm:gap-3 rounded-full border border-brass/70 bg-[#08130E]/95 px-3 py-1.5 sm:px-4 sm:py-2 text-paper shadow-2xl backdrop-blur-md">
             {/* Auto Assemble Play/Pause */}
             <button
               type="button"
