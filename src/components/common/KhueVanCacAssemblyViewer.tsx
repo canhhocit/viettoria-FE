@@ -320,8 +320,8 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
     if (!nodeName) {
       cameraTweenRef.current = {
         active: true,
-        targetPos: new THREE.Vector3(2.45, 1.75, 2.55),
-        targetLook: new THREE.Vector3(0, 0.92, 0),
+        targetPos: new THREE.Vector3(2.75, 1.85, 2.85),
+        targetLook: new THREE.Vector3(0, 0.95, 0),
         progress: 0,
       };
       return;
@@ -443,8 +443,8 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
 
     const scene = new THREE.Scene();
 
-    const camera = new THREE.PerspectiveCamera(38, width / height, 0.05, 50);
-    camera.position.set(2.45, 1.75, 2.55);
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.05, 50);
+    camera.position.set(2.75, 1.85, 2.85);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
@@ -454,6 +454,9 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
