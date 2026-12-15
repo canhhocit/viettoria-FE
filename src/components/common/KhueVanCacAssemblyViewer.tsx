@@ -215,7 +215,7 @@ interface PartRuntime {
   meta: KhueVanCacPartMeta;
   group: THREE.Group;
   solidMeshes: THREE.Mesh[];
-  wireLine: THREE.LineSegments;
+  wireGroup: THREE.Group;
   wireMat: THREE.LineBasicMaterial;
   baseCenter: THREE.Vector3;
   baseMaterialColors: Map<THREE.Mesh, { color: THREE.Color; emissive: THREE.Color; opacity: number; roughness: number }>;
@@ -561,32 +561,10 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
             const origMat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
             const mat = origMat ? origMat.clone() : new THREE.MeshStandardMaterial({ color: 0x995544 });
 
-            // Photorealistic heritage material palette by architectural part role
-            if (meta.nodeName.includes('De_Nen_Da')) {
-              mat.color.setHex(0x5b5e59); // Đá xanh Thanh Hóa trầm
-              mat.roughness = 0.88;
-              mat.metalness = 0.04;
-            } else if (meta.nodeName.includes('Tru_Da')) {
-              mat.color.setHex(0x8c4b37); // Gạch vồ cổ Thăng Long
-              mat.roughness = 0.82;
-              mat.metalness = 0.03;
-            } else if (
-              meta.nodeName.includes('San_Va_Lan_Can') ||
-              meta.nodeName.includes('Cot_Goc') ||
-              meta.nodeName.includes('Tuong')
-            ) {
-              mat.color.setHex(0x732018); // Gỗ lim sơn son truyền thống
-              mat.roughness = 0.42;
-              mat.metalness = 0.08;
-            } else if (meta.nodeName.includes('Mai_')) {
-              mat.color.setHex(0x54291d); // Ngói mũi hài đất nung sẫm
-              mat.roughness = 0.68;
-              mat.metalness = 0.05;
-            }
-
+            // Preserve original .blend materials; add only subtle micro-surface roughness/bump
             mat.roughnessMap = noiseTex;
             mat.bumpMap = noiseTex;
-            mat.bumpScale = 0.003;
+            mat.bumpScale = 0.0025;
             mat.transparent = true;
             mat.opacity = 1;
             mat.needsUpdate = true;
@@ -614,18 +592,21 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
 
           if (solidMeshes.length === 0) return;
 
-          // Build subtle wireframe guide at the destination (3d-construction-sequence)
-          const firstGeom = solidMeshes[0].geometry;
-          const edgesGeo = new THREE.EdgesGeometry(firstGeom, 38);
+          // Build subtle wireframe guide covering all material sub-meshes (3d-construction-sequence)
           const wireMat = new THREE.LineBasicMaterial({
             color: 0xd4ad62,
             transparent: true,
             opacity: 0,
             depthWrite: false,
           });
-          const wireLine = new THREE.LineSegments(edgesGeo, wireMat);
-          wireLine.visible = false;
-          assemblyRoot.add(wireLine);
+          const wireGroup = new THREE.Group();
+          for (const sm of solidMeshes) {
+            const edgesGeo = new THREE.EdgesGeometry(sm.geometry, 38);
+            const wireLine = new THREE.LineSegments(edgesGeo, wireMat);
+            wireGroup.add(wireLine);
+          }
+          wireGroup.visible = false;
+          assemblyRoot.add(wireGroup);
 
           const box = new THREE.Box3().setFromObject(partGroup);
           const baseCenter = new THREE.Vector3();
@@ -636,7 +617,7 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
             meta,
             group: partGroup,
             solidMeshes,
-            wireLine,
+            wireGroup,
             wireMat,
             baseCenter,
             baseMaterialColors,
@@ -747,7 +728,7 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
 
       // Update each part transform, wireframe guide, and highlight
       for (const rt of partsRuntimeRef.current) {
-        const { meta, group, solidMeshes, wireLine, wireMat, baseMaterialColors } = rt;
+        const { meta, group, solidMeshes, wireGroup, wireMat, baseMaterialColors } = rt;
 
         // Wireframe leads slightly before solid arrival
         const wirePhase = clamp01((p - Math.max(0, meta.start - 0.04)) / 0.10);
@@ -758,13 +739,13 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
         // Visibility during assembly
         if (p < 0.999) {
           const showWire = wirePhase > 0.01 && solidPhase < 0.96;
-          wireLine.visible = showWire;
+          wireGroup.visible = showWire;
           wireMat.opacity = showWire
             ? Math.sin(clamp01(wirePhase) * Math.PI * 0.5) * (1 - clamp01((solidPhase - 0.5) * 2)) * 0.65
             : 0;
           group.visible = solidPhase > 0.005;
         } else {
-          wireLine.visible = false;
+          wireGroup.visible = false;
           group.visible = true;
         }
 
