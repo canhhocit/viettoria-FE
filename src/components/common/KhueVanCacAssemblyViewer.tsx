@@ -465,13 +465,13 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
-    scene.environmentIntensity = 0.65;
+    scene.environmentIntensity = 0.48;
 
     // 3-Point Museum Studio Lighting
-    const hemiLight = new THREE.HemisphereLight(0xfff6e8, 0x2c2218, 0.75);
+    const hemiLight = new THREE.HemisphereLight(0xfff6e8, 0x2c2218, 0.55);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.1);
+    const keyLight = new THREE.DirectionalLight(0xfff1dc, 1.65);
     keyLight.position.set(3.2, 5.2, 3.4);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
