@@ -327,9 +327,11 @@ export const ArchitecturalViewer: React.FC<ArchitecturalViewerProps> = ({ produc
   const showTurntable = Boolean(turntableUrl && previewPlaying && !previewFailed && !modelLoaded);
   const isAutoRotating = autoRotate && !reducedMotion;
 
-  const isKhueVanCacAssembly = useMemo(() => {
+  const assemblyKey = useMemo<'khue-van-cac' | 'chua-mot-cot' | null>(() => {
     const key = (product.slug || product.code || product.id || '').toLowerCase();
-    return key.includes('khue-van-cac') || key.includes('vt-hn-002');
+    if (key.includes('khue-van-cac') || key.includes('vt-hn-002')) return 'khue-van-cac';
+    if (key.includes('chua-mot-cot') || key.includes('vt-hn-001')) return 'chua-mot-cot';
+    return null;
   }, [product.slug, product.code, product.id]);
 
   return (
@@ -356,7 +358,7 @@ export const ArchitecturalViewer: React.FC<ArchitecturalViewerProps> = ({ produc
         />
 
         {/* Nút bật/tắt điểm khảo cứu cấu kiện kiến trúc & Tour tự động */}
-        {activeTab === '3d' && !isKhueVanCacAssembly && hotspots.length > 0 && (
+        {activeTab === '3d' && !assemblyKey && hotspots.length > 0 && (
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -408,15 +410,16 @@ export const ArchitecturalViewer: React.FC<ArchitecturalViewerProps> = ({ produc
       </header>
 
       {activeTab === '3d' ? (
-        isKhueVanCacAssembly ? (
+        assemblyKey ? (
           <Suspense
             fallback={
               <div className="heritage-3d-dark-stage relative flex aspect-[4/3] sm:aspect-[16/10] items-center justify-center bg-forest-dark text-xs font-mono text-brass">
-                Đang khởi tạo không gian 3D tương tác Khuê Văn Các...
+                Đang khởi tạo không gian 3D tương tác {product.name}...
               </div>
             }
           >
             <KhueVanCacAssemblyViewer
+              assemblyKey={assemblyKey}
               modelUrl={modelUrl}
               posterUrl={posterUrl}
               productName={product.name}

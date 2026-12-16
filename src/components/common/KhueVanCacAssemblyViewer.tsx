@@ -18,201 +18,13 @@ import {
   ZoomOut,
 } from 'lucide-react';
 
-interface KhueVanCacPartMeta {
-  nodeName: string;
-  label: string;
-  group: string;
-  stageOrder: number;
-  start: number;
-  duration: number;
-  travel: [number, number, number]; // Assembly arrival vector (relative to final pos)
-  explodeOffset: [number, number, number]; // Exploded view offset
-  description: string;
-}
-
-const PART_CATALOG: KhueVanCacPartMeta[] = [
-  {
-    nodeName: '01_De_Nen_Da',
-    label: 'Đế Nền Đá Thanh',
-    group: '1. Nền Móng',
-    stageOrder: 1,
-    start: 0.0,
-    duration: 0.14,
-    travel: [0, 0.5, 0],
-    explodeOffset: [0, -0.35, 0],
-    description: 'Bệ đá vuông vức tạo mặt bằng vững chãi, biểu trưng cho yếu tố "Đất Vuông" trong triết lý Á Đông.',
-  },
-  {
-    nodeName: '02_Tru_Da_Dong_Bac',
-    label: 'Trụ Đá Đông Bắc',
-    group: '2. Bốn Trụ Đá Tầng Dưới',
-    stageOrder: 2,
-    start: 0.11,
-    duration: 0.16,
-    travel: [0, 0.85, 0],
-    explodeOffset: [0.38, -0.1, -0.38],
-    description: 'Một trong bốn trụ gạch đá vuông lớn chạm khắc hoa văn tinh xảo, chịu lực chính cho toàn bộ gác gỗ bên trên.',
-  },
-  {
-    nodeName: '03_Tru_Da_Tay_Bac',
-    label: 'Trụ Đá Tây Bắc',
-    group: '2. Bốn Trụ Đá Tầng Dưới',
-    stageOrder: 2,
-    start: 0.15,
-    duration: 0.16,
-    travel: [0, 0.85, 0],
-    explodeOffset: [-0.38, -0.1, -0.38],
-    description: 'Trụ đá góc Tây Bắc nối liền hệ bậc tam cấp, mở ra ba lối vòm cuốn thông thoáng bốn mặt.',
-  },
-  {
-    nodeName: '04_Tru_Da_Tay_Nam',
-    label: 'Trụ Đá Tây Nam',
-    group: '2. Bốn Trụ Đá Tầng Dưới',
-    stageOrder: 2,
-    start: 0.19,
-    duration: 0.16,
-    travel: [0, 0.85, 0],
-    explodeOffset: [-0.38, -0.1, 0.38],
-    description: 'Trụ đá góc Tây Nam hướng về Giếng Thiên Quang, tạo thế cân xứng uy nghi cho tầng hạ.',
-  },
-  {
-    nodeName: '05_Tru_Da_Dong_Nam',
-    label: 'Trụ Đá Đông Nam',
-    group: '2. Bốn Trụ Đá Tầng Dưới',
-    stageOrder: 2,
-    start: 0.23,
-    duration: 0.16,
-    travel: [0, 0.85, 0],
-    explodeOffset: [0.38, -0.1, 0.38],
-    description: 'Trụ đá góc Đông Nam hoàn thiện tứ trụ vững bền, nâng đỡ toàn bộ sàn gỗ tầng hai.',
-  },
-  {
-    nodeName: '06A_San_Va_Lan_Can',
-    label: 'Sàn & Lan Can Con Tiện',
-    group: '3. Kết Cấu Sàn & Cột Gỗ',
-    stageOrder: 3,
-    start: 0.35,
-    duration: 0.16,
-    travel: [0, 0.9, 0],
-    explodeOffset: [0, 0.28, 0],
-    description: 'Hệ dầm sàn gỗ lim và lan can con tiện bao quanh bốn phía, chuyển tiếp từ khối đế vuông sang gác lầu thanh thoát.',
-  },
-  {
-    nodeName: '06B_Cot_Goc_Tay_Nam',
-    label: 'Cột Góc Tây Nam',
-    group: '3. Kết Cấu Sàn & Cột Gỗ',
-    stageOrder: 4,
-    start: 0.47,
-    duration: 0.13,
-    travel: [0, 0.65, 0],
-    explodeOffset: [-0.34, 0.48, 0.34],
-    description: 'Cột góc gỗ lim sơn son liên kết mộng ngàm vào hệ dầm sàn tầng hai.',
-  },
-  {
-    nodeName: '06C_Cot_Goc_Dong_Nam',
-    label: 'Cột Góc Đông Nam',
-    group: '3. Kết Cấu Sàn & Cột Gỗ',
-    stageOrder: 4,
-    start: 0.50,
-    duration: 0.13,
-    travel: [0, 0.65, 0],
-    explodeOffset: [0.34, 0.48, 0.34],
-    description: 'Cột góc gỗ lim sơn son phía Đông Nam giữ khung vách và đỡ vì kèo mái dưới.',
-  },
-  {
-    nodeName: '06D_Cot_Goc_Dong_Bac',
-    label: 'Cột Góc Đông Bắc',
-    group: '3. Kết Cấu Sàn & Cột Gỗ',
-    stageOrder: 4,
-    start: 0.53,
-    duration: 0.13,
-    travel: [0, 0.65, 0],
-    explodeOffset: [0.34, 0.48, -0.34],
-    description: 'Cột góc gỗ lim sơn son phía Đông Bắc định hình khung lầu bát phương.',
-  },
-  {
-    nodeName: '06E_Cot_Goc_Tay_Bac',
-    label: 'Cột Góc Tây Bắc',
-    group: '3. Kết Cấu Sàn & Cột Gỗ',
-    stageOrder: 4,
-    start: 0.56,
-    duration: 0.13,
-    travel: [0, 0.65, 0],
-    explodeOffset: [-0.34, 0.48, -0.34],
-    description: 'Cột góc gỗ lim sơn son phía Tây Bắc hoàn thiện tứ cột khung gác.',
-  },
-  {
-    nodeName: '06F_Tuong_Truoc',
-    label: 'Tường & Cửa Sổ Tròn (Trước)',
-    group: '4. Vách Gỗ & Cửa Sao Khuê',
-    stageOrder: 5,
-    start: 0.64,
-    duration: 0.14,
-    travel: [0, 0.18, 0.65],
-    explodeOffset: [0, 0.55, 0.58],
-    description: 'Vách gỗ sơn son với cửa sổ tròn tỏa tia sáng sao Khuê (Nhật Nguyệt) hướng ra hồ Thiên Quang.',
-  },
-  {
-    nodeName: '06G_Tuong_Sau',
-    label: 'Tường & Cửa Sổ Tròn (Sau)',
-    group: '4. Vách Gỗ & Cửa Sao Khuê',
-    stageOrder: 5,
-    start: 0.67,
-    duration: 0.14,
-    travel: [0, 0.18, -0.65],
-    explodeOffset: [0, 0.55, -0.58],
-    description: 'Vách gỗ mặt sau cùng cửa sổ tròn đối xứng, giúp ánh sáng xuyên suốt qua gác Khuê Văn.',
-  },
-  {
-    nodeName: '06H_Tuong_Phai',
-    label: 'Tường & Cửa Sổ Tròn (Phải)',
-    group: '4. Vách Gỗ & Cửa Sao Khuê',
-    stageOrder: 5,
-    start: 0.70,
-    duration: 0.14,
-    travel: [0.65, 0.18, 0],
-    explodeOffset: [0.58, 0.55, 0],
-    description: 'Vách gỗ mặt phải chạm khắc hoa văn gỗ truyền thống kết hợp cửa sổ tròn đón gió.',
-  },
-  {
-    nodeName: '06I_Tuong_Trai',
-    label: 'Tường & Cửa Sổ Tròn (Trái)',
-    group: '4. Vách Gỗ & Cửa Sao Khuê',
-    stageOrder: 5,
-    start: 0.73,
-    duration: 0.14,
-    travel: [-0.65, 0.18, 0],
-    explodeOffset: [-0.58, 0.55, 0],
-    description: 'Vách gỗ mặt trái hoàn thiện không gian gác lầu trên kín đáo mà vẫn giao hòa thiên nhiên.',
-  },
-  {
-    nodeName: '07_Mai_Duoi',
-    label: 'Hệ Mái Chồng Diêm (Dưới)',
-    group: '5. Hệ Mái Hai Tầng',
-    stageOrder: 6,
-    start: 0.80,
-    duration: 0.14,
-    travel: [0, 1.05, 0],
-    explodeOffset: [0, 0.46, 0],
-    description: 'Tầng mái dưới lợp ngói mũi hài cổ kính với bốn góc đao uốn cong nhẹ nhàng.',
-  },
-  {
-    nodeName: '08_Mai_Tren',
-    label: 'Hệ Mái Chồng Diêm (Trên)',
-    group: '5. Hệ Mái Hai Tầng',
-    stageOrder: 7,
-    start: 0.87,
-    duration: 0.13,
-    travel: [0, 1.2, 0],
-    explodeOffset: [0, 0.76, 0],
-    description: 'Tầng mái thượng đỉnh hoàn thiện dáng vẻ thanh tao đặc trưng của kiến trúc Thăng Long thế kỷ XIX.',
-  },
-];
-
-const PART_MAP = new Map(PART_CATALOG.map((p) => [p.nodeName, p]));
+import {
+  HERITAGE_ASSEMBLY_CONFIGS,
+  type HeritagePartMeta,
+} from '../../data/heritageAssemblyConfigs';
 
 interface PartRuntime {
-  meta: KhueVanCacPartMeta;
+  meta: HeritagePartMeta;
   group: THREE.Group;
   solidMeshes: THREE.Mesh[];
   wireGroup: THREE.Group;
@@ -248,16 +60,26 @@ const easeOutCubic = (x: number): number => 1 - Math.pow(1 - x, 3);
 const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
 
 interface KhueVanCacAssemblyViewerProps {
+  assemblyKey?: 'khue-van-cac' | 'chua-mot-cot';
   modelUrl: string;
   posterUrl: string;
   productName: string;
 }
 
 export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> = ({
+  assemblyKey = 'khue-van-cac',
   modelUrl,
   posterUrl,
   productName,
 }) => {
+  const config = HERITAGE_ASSEMBLY_CONFIGS[assemblyKey] || HERITAGE_ASSEMBLY_CONFIGS['khue-van-cac'];
+  const partMap = useMemo(
+    () => new Map(config.parts.map((p) => [p.nodeName, p])),
+    [config],
+  );
+  const partMapRef = useRef(partMap);
+  partMapRef.current = partMap;
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
@@ -302,14 +124,14 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
     progress: number;
   }>({
     active: false,
-    targetPos: new THREE.Vector3(2.5, 1.8, 2.5),
-    targetLook: new THREE.Vector3(0, 0.95, 0),
+    targetPos: new THREE.Vector3(...config.defaultCamPos),
+    targetLook: new THREE.Vector3(...config.defaultCamTarget),
     progress: 0,
   });
 
   const selectedMeta = useMemo(
-    () => (selectedPartName ? PART_MAP.get(selectedPartName) || null : null),
-    [selectedPartName],
+    () => (selectedPartName ? partMap.get(selectedPartName) || null : null),
+    [selectedPartName, partMap],
   );
 
   const focusCameraOnPart = useCallback((nodeName: string | null) => {
@@ -320,8 +142,8 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
     if (!nodeName) {
       cameraTweenRef.current = {
         active: true,
-        targetPos: new THREE.Vector3(2.75, 1.85, 2.85),
-        targetLook: new THREE.Vector3(0, 0.95, 0),
+        targetPos: new THREE.Vector3(...config.defaultCamPos),
+        targetLook: new THREE.Vector3(...config.defaultCamTarget),
         progress: 0,
       };
       return;
@@ -388,8 +210,8 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
     if (next > 0.5) {
       cameraTweenRef.current = {
         active: true,
-        targetPos: new THREE.Vector3(3.65, 2.55, 3.75),
-        targetLook: new THREE.Vector3(0, 1.22, 0),
+        targetPos: new THREE.Vector3(...config.explodeCamPos),
+        targetLook: new THREE.Vector3(...config.explodeCamTarget),
         progress: 0,
       };
     } else {
@@ -444,7 +266,7 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
     const scene = new THREE.Scene();
 
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.05, 50);
-    camera.position.set(2.75, 1.85, 2.85);
+    camera.position.set(...config.defaultCamPos);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
@@ -516,9 +338,9 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
-    controls.target.set(0, 0.92, 0);
+    controls.target.set(...config.defaultCamTarget);
     controls.minDistance = 1.0;
-    controls.maxDistance = 6.0;
+    controls.maxDistance = 7.0;
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.update();
     controlsRef.current = controls;
@@ -544,8 +366,8 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
         const runtimes: PartRuntime[] = [];
 
         gltf.scene.traverse((obj) => {
-          // Top-level named nodes or meshes matching PART_CATALOG
-          const meta = PART_MAP.get(obj.name);
+          // Top-level named nodes or meshes matching partMap
+          const meta = partMapRef.current.get(obj.name);
           if (!meta) return;
 
           const partGroup = new THREE.Group();
@@ -657,7 +479,7 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
       const hits = raycaster.intersectObjects(candidateMeshes, false);
       if (hits.length === 0) return null;
       let curr: THREE.Object3D | null = hits[0].object;
-      while (curr && !PART_MAP.has(curr.name)) {
+      while (curr && !partMapRef.current.has(curr.name)) {
         curr = curr.parent;
       }
       return curr ? curr.name : null;
@@ -832,18 +654,18 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
       noiseTex.dispose();
       renderer.dispose();
     };
-  }, [modelUrl, handleSelectPart]);
+  }, [modelUrl, assemblyKey, handleSelectPart]);
 
   // Group parts for drawer list
   const groupedParts = useMemo(() => {
-    const groups = new Map<string, KhueVanCacPartMeta[]>();
-    for (const part of PART_CATALOG) {
+    const groups = new Map<string, HeritagePartMeta[]>();
+    for (const part of config.parts) {
       const list = groups.get(part.group) || [];
       list.push(part);
       groups.set(part.group, list);
     }
     return Array.from(groups.entries());
-  }, []);
+  }, [config]);
 
   return (
     <div
@@ -871,7 +693,7 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
       {!loaded && !loadError && (
         <div className="pointer-events-none absolute inset-x-0 bottom-16 z-20 flex justify-center">
           <div className="border border-brass/50 bg-[#0D1C16]/90 px-4 py-1.5 text-xs font-mono text-brass backdrop-blur-md rounded-full shadow-lg">
-            Đang dựng 16 cấu kiện kiến trúc Khuê Văn Các 3D...
+            {config.loadingLabel}
           </div>
         </div>
       )}
@@ -887,11 +709,11 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
         <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-col gap-1.5 sm:left-4 sm:top-4">
           <div className="pointer-events-auto inline-flex items-center gap-2 border border-brass/50 bg-[#0D1C16]/90 px-2.5 py-1 text-[11px] font-mono text-brass backdrop-blur-md rounded-[2px]">
             <Sparkles className="h-3.5 w-3.5 shrink-0" />
-            <span>16 CẤU KIỆN TƯƠNG TÁC</span>
+            <span>{config.titleBadge}</span>
           </div>
           {hoveredPartName && hoveredPartName !== selectedPartName && (
             <div className="border border-brass/40 bg-[#0D1C16]/95 px-2.5 py-1 text-xs font-sans text-paper backdrop-blur-md shadow-lg rounded-[2px]">
-              {PART_MAP.get(hoveredPartName)?.label}
+              {partMap.get(hoveredPartName)?.label}
             </div>
           )}
         </div>
@@ -907,10 +729,10 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
               ? 'border-brass bg-brass text-forest-dark font-semibold'
               : 'border-paper-border/30 bg-[#121814]/85 text-paper hover:border-brass hover:text-brass'
           }`}
-          title="Danh sách 16 thành phần"
+          title={`Danh sách ${config.parts.length} thành phần`}
         >
           <Layers className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Thành phần (16)</span>
+          <span className="hidden sm:inline">Thành phần ({config.parts.length})</span>
         </button>
 
         <button
@@ -938,7 +760,7 @@ export const KhueVanCacAssemblyViewer: React.FC<KhueVanCacAssemblyViewerProps> =
         <aside className="absolute right-3 top-14 bottom-20 z-30 w-64 sm:w-72 overflow-y-auto border border-brass/50 bg-[#0D1C16]/95 p-3 text-paper backdrop-blur-md shadow-2xl rounded-[2px]">
           <div className="flex items-center justify-between border-b border-brass/30 pb-2 mb-2.5">
             <span className="font-mono text-[10px] uppercase tracking-wider text-brass font-bold">
-              Cấu Trúc Khuê Văn Các
+              Cấu Trúc {productName}
             </span>
             <button
               type="button"
