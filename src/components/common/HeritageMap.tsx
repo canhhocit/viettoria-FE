@@ -9,6 +9,7 @@ import {
   Compass,
   Maximize2,
   Minus,
+  Orbit,
   PanelRightClose,
   PanelRightOpen,
   Plus,
@@ -21,6 +22,7 @@ import {
   resolve3DPreview,
   resolveImageUrl,
 } from '../../utils/mediaResolver';
+import { createHeritage3DMonumentLayer } from '../../utils/map3DMonumentLayer';
 import '../../styles/heritage-map-3d.css';
 
 export interface HeritageSiteLocation {
@@ -232,11 +234,14 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerElsRef = useRef<Record<string, { pin: HTMLDivElement; pulse: HTMLDivElement }>>({});
   const compassArrowRef = useRef<HTMLDivElement>(null);
+  const orbitRafRef = useRef<number>(0);
+  const isOrbitingRef = useRef(false);
 
   const [activeSite, setActiveSite] = useState<HeritageSiteLocation>(
     () => HERITAGE_SITES.find((s) => s.id === initialSiteId) || HERITAGE_SITES[1]
   );
   const [activeRegion, setActiveRegion] = useState<'all' | 'hanoi' | 'hue' | 'saigon'>('all');
+  const [isOrbiting, setIsOrbiting] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [isFullscreen3D, setIsFullscreen3D] = useState(false);
@@ -273,25 +278,39 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     [activeSite, getLocalizedSite]
   );
 
-  const flyToSite = useCallback((site: HeritageSiteLocation) => {
-    setActiveSite(site);
-    const map = mapRef.current;
-    if (!map) return;
-
-    map.flyTo({
-      center: [site.lng, site.lat],
-      zoom: site.zoom ?? 16.0,
-      pitch: site.pitch ?? 58,
-      bearing: site.bearing ?? 18,
-      duration: 1800,
-      essential: true,
-      curve: 1.4,
-    });
+  const stopOrbit = useCallback(() => {
+    isOrbitingRef.current = false;
+    setIsOrbiting(false);
+    if (orbitRafRef.current) {
+      window.cancelAnimationFrame(orbitRafRef.current);
+      orbitRafRef.current = 0;
+    }
   }, []);
+
+  const flyToSite = useCallback(
+    (site: HeritageSiteLocation) => {
+      setActiveSite(site);
+      stopOrbit();
+      const map = mapRef.current;
+      if (!map) return;
+
+      map.flyTo({
+        center: [site.lng, site.lat],
+        zoom: 16.6,
+        pitch: 60,
+        bearing: site.bearing ?? 18,
+        duration: 1800,
+        essential: true,
+        curve: 1.4,
+      });
+    },
+    [stopOrbit]
+  );
 
   const jumpToRegion = useCallback(
     (region: 'all' | 'hanoi' | 'hue' | 'saigon') => {
       setActiveRegion(region);
+      stopOrbit();
       const map = mapRef.current;
       if (!map) return;
 
@@ -312,7 +331,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
         flyToSite(site);
       }
     },
-    [flyToSite]
+    [flyToSite, stopOrbit]
   );
 
   useEffect(() => {
@@ -323,7 +342,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     });
   }, [activeSite.id]);
 
-  // Initialize Always-On 3D Satellite + DEM Terrain Map
+  // Initialize True 3D Satellite Map (3D Extruded City Buildings + Real 3D .glb Monuments)
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container) return;
@@ -333,8 +352,8 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     const map = new maplibregl.Map({
       container,
       center: [initial.lng, initial.lat],
-      zoom: initial.zoom ?? 16.0,
-      pitch: initial.pitch ?? 58,
+      zoom: 16.6,
+      pitch: 60,
       bearing: initial.bearing ?? 18,
       maxPitch: 75,
       attributionControl: { compact: true },
@@ -358,23 +377,14 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
             tileSize: 256,
             maxzoom: 18,
           },
-          'terrain-dem': {
-            type: 'raster-dem',
-            tiles: [
-              'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
-            ],
-            encoding: 'terrarium',
-            tileSize: 256,
-            maxzoom: 15,
+          openmaptiles: {
+            type: 'vector',
+            url: 'https://tiles.openfreemap.org/planet',
           },
           'heritage-arcs': {
             type: 'geojson',
             data: HERITAGE_ARCS_GEOJSON,
           },
-        },
-        terrain: {
-          source: 'terrain-dem',
-          exaggeration: 1.8,
         },
         layers: [
           {
@@ -387,6 +397,19 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
             type: 'raster',
             source: 'esri-labels',
             paint: { 'raster-opacity': 0.82 },
+          },
+          {
+            id: '3d-buildings',
+            source: 'openmaptiles',
+            'source-layer': 'building',
+            type: 'fill-extrusion',
+            minzoom: 13.5,
+            paint: {
+              'fill-extrusion-color': '#d8cbb5',
+              'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 12],
+              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+              'fill-extrusion-opacity': 0.78,
+            },
           },
           {
             id: 'heritage-arcs-glow',
@@ -417,6 +440,25 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     mapRef.current = map;
 
     map.on('load', () => {
+      // Mount real 3D .glb monuments directly onto the satellite map
+      HERITAGE_SITES.forEach((site) => {
+        try {
+          if (!map.getLayer(`heritage-3d-${site.id}`)) {
+            map.addLayer(
+              createHeritage3DMonumentLayer({
+                id: site.id,
+                slug: site.slug,
+                lng: site.lng,
+                lat: site.lat,
+                scaleMeters: 68,
+              })
+            );
+          }
+        } catch {
+          // Ignore if WebGL context is unavailable
+        }
+      });
+
       try {
         map.setSky({
           'sky-color': '#183028',
@@ -431,6 +473,9 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
       }
     });
 
+    map.on('mousedown', stopOrbit);
+    map.on('touchstart', stopOrbit);
+    map.on('wheel', stopOrbit);
     map.on('rotate', () => {
       if (compassArrowRef.current) {
         compassArrowRef.current.style.transform = `rotate(${-map.getBearing()}deg)`;
@@ -491,12 +536,34 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     });
 
     return () => {
+      stopOrbit();
       createdMarkers.forEach((m) => m.remove());
       markerElsRef.current = {};
       map.remove();
       mapRef.current = null;
     };
-  }, [flyToSite, initialSiteId]);
+  }, [flyToSite, initialSiteId, stopOrbit]);
+
+  const toggleOrbit = () => {
+    if (isOrbitingRef.current) {
+      stopOrbit();
+      return;
+    }
+    const map = mapRef.current;
+    if (!map) return;
+
+    isOrbitingRef.current = true;
+    setIsOrbiting(true);
+
+    const step = () => {
+      if (!isOrbitingRef.current || !mapRef.current) return;
+      mapRef.current.rotateTo((mapRef.current.getBearing() + 0.16) % 360, {
+        duration: 0,
+      });
+      orbitRafRef.current = window.requestAnimationFrame(step);
+    };
+    orbitRafRef.current = window.requestAnimationFrame(step);
+  };
 
   const cycleSite = (delta: number) => {
     const idx = HERITAGE_SITES.findIndex((s) => s.id === activeSite.id);
@@ -545,6 +612,20 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
       {/* Top-Right: Minimal Camera & Dossier Controls */}
       <div className="pointer-events-none absolute right-3 top-3 sm:right-5 sm:top-5 z-20">
         <div className="pointer-events-auto hm3d-glass flex items-center gap-1 rounded-full p-1">
+          <button
+            type="button"
+            onClick={toggleOrbit}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              isOrbiting
+                ? 'bg-brass text-forest'
+                : 'text-paper/80 hover:text-paper'
+            }`}
+            title={t('map.orbit360', 'Bay xoay 360° quanh di sản')}
+          >
+            <Orbit className={`h-3.5 w-3.5 ${isOrbiting ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">360°</span>
+          </button>
+          <div className="h-3.5 w-px bg-paper/15" />
           <button
             type="button"
             onClick={() => mapRef.current?.zoomIn({ duration: 280 })}
