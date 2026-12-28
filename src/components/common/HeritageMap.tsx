@@ -343,16 +343,14 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
       style: {
         version: 8,
         sources: {
-          'carto-voyager': {
+          'esri-streets': {
             type: 'raster',
             tiles: [
-              'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-              'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-              'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
+              'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
             ],
             tileSize: 256,
             maxzoom: 19,
-            attribution: '© OpenStreetMap · © CARTO',
+            attribution: '© Esri · OpenStreetMap',
           },
           'heritage-arcs': {
             type: 'geojson',
@@ -361,9 +359,9 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
         },
         layers: [
           {
-            id: 'layer-voyager',
+            id: 'layer-streets',
             type: 'raster',
-            source: 'carto-voyager',
+            source: 'esri-streets',
           },
           {
             id: 'heritage-arcs-glow',
@@ -575,7 +573,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
 
       {/* Desktop Right Field Dossier Drawer */}
       {drawerOpen && (
-        <aside className="hidden lg:flex flex-col absolute right-5 top-20 bottom-5 z-20 w-[370px] rounded-xl hm3d-glass text-paper overflow-hidden">
+        <aside className="hidden lg:flex flex-col absolute right-5 top-20 bottom-5 z-30 w-[370px] rounded-xl hm3d-glass text-paper overflow-hidden">
           <div className="flex items-center justify-between border-b border-paper/10 px-4 py-3">
             <div className="flex items-center gap-1.5">
               <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-brass-light">
