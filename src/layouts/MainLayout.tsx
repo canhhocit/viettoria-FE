@@ -15,6 +15,8 @@ export const MainLayout: React.FC = () => {
   const location = useLocation();
   const { language, setLanguage } = useLanguage();
 
+  const isHome = location.pathname === '/' || location.pathname === '';
+
   // Always show language picker whenever loading or reloading on the main page ('/'),
   // or on any entry point if not yet chosen in this browser session.
   const [showLangPicker, setShowLangPicker] = useState<boolean>(() => {
@@ -43,8 +45,8 @@ export const MainLayout: React.FC = () => {
       {/* Editorial Header */}
       <Header onOpenQRModal={() => setIsQRModalOpen(true)} />
 
-      {/* Main Outlet with Page Transition */}
-      <main key={location.pathname} className="flex-1 pb-16 md:pb-0 animate-fade-up">
+      {/* Main Outlet with Page Transition (skip transform on Home so sticky scrollytelling works) */}
+      <main key={location.pathname} className={`flex-1 pb-16 md:pb-0 ${isHome ? '' : 'animate-fade-up'}`}>
         <Outlet />
       </main>
 
