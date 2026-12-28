@@ -231,14 +231,12 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerElsRef = useRef<Record<string, { pin: HTMLDivElement; pulse: HTMLDivElement }>>({});
-  const is3DRef = useRef(false);
   const compassArrowRef = useRef<HTMLDivElement>(null);
 
   const [activeSite, setActiveSite] = useState<HeritageSiteLocation>(
     () => HERITAGE_SITES.find((s) => s.id === initialSiteId) || HERITAGE_SITES[1]
   );
   const [activeRegion, setActiveRegion] = useState<'all' | 'hanoi' | 'hue' | 'saigon'>('all');
-  const [is3D, setIs3D] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [isFullscreen3D, setIsFullscreen3D] = useState(false);
@@ -282,12 +280,12 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
 
     map.flyTo({
       center: [site.lng, site.lat],
-      zoom: 15.4,
-      pitch: is3DRef.current ? 40 : 0,
-      bearing: 0,
-      duration: 1500,
+      zoom: site.zoom ?? 16.0,
+      pitch: site.pitch ?? 58,
+      bearing: site.bearing ?? 18,
+      duration: 1800,
       essential: true,
-      curve: 1.3,
+      curve: 1.4,
     });
   }, []);
 
@@ -300,10 +298,10 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
       if (region === 'all') {
         map.flyTo({
           center: [106.65, 16.0],
-          zoom: 5.5,
-          pitch: is3DRef.current ? 20 : 0,
-          bearing: 0,
-          duration: 1500,
+          zoom: 5.6,
+          pitch: 42,
+          bearing: -8,
+          duration: 1600,
           essential: true,
         });
         return;
@@ -325,7 +323,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     });
   }, [activeSite.id]);
 
-  // Initialize Crisp CARTO Voyager @2x Retina Map
+  // Initialize Always-On 3D Satellite + DEM Terrain Map
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container) return;
@@ -335,40 +333,67 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     const map = new maplibregl.Map({
       container,
       center: [initial.lng, initial.lat],
-      zoom: 15.4,
-      pitch: 0,
-      bearing: 0,
-      maxPitch: 55,
+      zoom: initial.zoom ?? 16.0,
+      pitch: initial.pitch ?? 58,
+      bearing: initial.bearing ?? 18,
+      maxPitch: 75,
       attributionControl: { compact: true },
       style: {
         version: 8,
         sources: {
-          'esri-streets': {
+          'esri-satellite': {
             type: 'raster',
             tiles: [
-              'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+              'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
             ],
             tileSize: 256,
             maxzoom: 19,
-            attribution: '© Esri · OpenStreetMap',
+            attribution: '© Esri World Imagery',
+          },
+          'esri-labels': {
+            type: 'raster',
+            tiles: [
+              'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+            ],
+            tileSize: 256,
+            maxzoom: 18,
+          },
+          'terrain-dem': {
+            type: 'raster-dem',
+            tiles: [
+              'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+            ],
+            encoding: 'terrarium',
+            tileSize: 256,
+            maxzoom: 15,
           },
           'heritage-arcs': {
             type: 'geojson',
             data: HERITAGE_ARCS_GEOJSON,
           },
         },
+        terrain: {
+          source: 'terrain-dem',
+          exaggeration: 1.8,
+        },
         layers: [
           {
-            id: 'layer-streets',
+            id: 'layer-satellite',
             type: 'raster',
-            source: 'esri-streets',
+            source: 'esri-satellite',
+          },
+          {
+            id: 'layer-labels',
+            type: 'raster',
+            source: 'esri-labels',
+            paint: { 'raster-opacity': 0.82 },
           },
           {
             id: 'heritage-arcs-glow',
             type: 'line',
             source: 'heritage-arcs',
             paint: {
-              'line-color': '#b88a38',
+              'line-color': '#d4af37',
               'line-width': 6,
               'line-opacity': 0.25,
               'line-blur': 4,
@@ -379,9 +404,9 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
             type: 'line',
             source: 'heritage-arcs',
             paint: {
-              'line-color': '#98281a',
+              'line-color': '#d4af37',
               'line-width': 2.2,
-              'line-opacity': 0.85,
+              'line-opacity': 0.9,
               'line-dasharray': [2.5, 2],
             },
           },
@@ -390,6 +415,21 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     });
 
     mapRef.current = map;
+
+    map.on('load', () => {
+      try {
+        map.setSky({
+          'sky-color': '#183028',
+          'sky-horizon-blend': 0.5,
+          'horizon-color': '#d6c6a8',
+          'horizon-fog-blend': 0.68,
+          'fog-color': '#e8dcc8',
+          'fog-ground-blend': 0.3,
+        });
+      } catch {
+        // Ignore if sky isn't supported
+      }
+    });
 
     map.on('rotate', () => {
       if (compassArrowRef.current) {
@@ -458,19 +498,6 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     };
   }, [flyToSite, initialSiteId]);
 
-  const toggle3DMode = () => {
-    const next = !is3D;
-    is3DRef.current = next;
-    setIs3D(next);
-    const map = mapRef.current;
-    if (!map) return;
-
-    map.easeTo({
-      pitch: next ? 40 : 0,
-      duration: 600,
-    });
-  };
-
   const cycleSite = (delta: number) => {
     const idx = HERITAGE_SITES.findIndex((s) => s.id === activeSite.id);
     const nextIdx = (idx + delta + HERITAGE_SITES.length) % HERITAGE_SITES.length;
@@ -518,16 +545,6 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
       {/* Top-Right: Minimal Camera & Dossier Controls */}
       <div className="pointer-events-none absolute right-3 top-3 sm:right-5 sm:top-5 z-20">
         <div className="pointer-events-auto hm3d-glass flex items-center gap-1 rounded-full p-1">
-          <button
-            type="button"
-            onClick={toggle3DMode}
-            className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-bold transition-colors ${
-              is3D ? 'bg-brass text-forest' : 'text-paper/80 hover:text-paper'
-            }`}
-          >
-            {is3D ? '3D' : '2D'}
-          </button>
-          <div className="h-3.5 w-px bg-paper/15" />
           <button
             type="button"
             onClick={() => mapRef.current?.zoomIn({ duration: 280 })}
