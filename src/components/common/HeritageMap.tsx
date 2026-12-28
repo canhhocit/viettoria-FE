@@ -7,11 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
-  Globe2,
-  Layers,
   Maximize2,
   Minus,
-  Mountain,
   Orbit,
   PanelRightClose,
   PanelRightOpen,
@@ -68,9 +65,9 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     heroImage: '/images/chua-mot-cot-hero.webp',
     description:
       'Đài hoa sen nghìn năm tuổi, biểu tượng kiến trúc Phật giáo kinh thành Thăng Long thời Lý thịnh trị.',
-    zoom: 17.2,
-    pitch: 60,
-    bearing: -24,
+    zoom: 16.4,
+    pitch: 50,
+    bearing: -22,
     elevationM: 12,
   },
   {
@@ -89,9 +86,9 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     heroImage: '/images/khue-van-cac.webp',
     description:
       'Biểu tượng tinh hoa hiếu học của đất kinh kỳ, kiến trúc gỗ lầu vuông giao hòa trời đất.',
-    zoom: 17.4,
-    pitch: 62,
-    bearing: 18,
+    zoom: 16.5,
+    pitch: 52,
+    bearing: 16,
     elevationM: 14,
   },
   {
@@ -110,9 +107,9 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     heroImage: '/images/cot-co-ha-noi.webp',
     description:
       'Kỳ đài kiên cố xây dựng bằng gạch vồ nung, chứng nhân lịch sử thăng trầm của kinh đô nghìn năm.',
-    zoom: 17.1,
-    pitch: 58,
-    bearing: -35,
+    zoom: 16.4,
+    pitch: 50,
+    bearing: -30,
     elevationM: 15,
   },
   {
@@ -131,9 +128,9 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     heroImage: '/images/ngo-mon-hue.webp',
     description:
       'Đỉnh cao kiến trúc cung đình triều Nguyễn với kết cấu lầu Ngũ Phụng chín tầng đao cong lộng lẫy.',
-    zoom: 16.8,
-    pitch: 60,
-    bearing: 32,
+    zoom: 16.1,
+    pitch: 50,
+    bearing: 28,
     elevationM: 9,
   },
   {
@@ -152,9 +149,9 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     heroImage: '/images/ben-nha-rong.webp',
     description:
       'Giao thoa giữa kiến trúc Pháp thuộc và hoa văn rồng Á Đông bên dòng sông Sài Gòn phồn hoa.',
-    zoom: 16.9,
-    pitch: 56,
-    bearing: -18,
+    zoom: 16.2,
+    pitch: 48,
+    bearing: -16,
     elevationM: 5,
   },
   {
@@ -173,14 +170,12 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     heroImage: '/3D/lau-gac-poster.webp',
     description:
       'Mô hình lầu gác tái hiện kiến trúc thời Lê Sơ trên cơ sở nghiên cứu các hình thái kiến trúc và hiện vật khảo cổ đồng đại.',
-    zoom: 16.9,
-    pitch: 58,
-    bearing: 42,
+    zoom: 16.2,
+    pitch: 50,
+    bearing: 36,
     elevationM: 13,
   },
 ];
-
-type MapStyleMode = 'satellite' | 'relief' | 'dark';
 
 function buildCurvedArc(
   start: [number, number],
@@ -241,7 +236,6 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
   const isOrbitingRef = useRef(false);
   const is3DRef = useRef(true);
 
-  // Direct DOM refs for zero-rerender telemetry HUD
   const telCoordsRef = useRef<HTMLSpanElement>(null);
   const telZoomRef = useRef<HTMLSpanElement>(null);
   const telPitchRef = useRef<HTMLSpanElement>(null);
@@ -252,7 +246,6 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     () => HERITAGE_SITES.find((s) => s.id === initialSiteId) || HERITAGE_SITES[1]
   );
   const [activeRegion, setActiveRegion] = useState<'all' | 'hanoi' | 'hue' | 'saigon'>('all');
-  const [styleMode, setStyleMode] = useState<MapStyleMode>('satellite');
   const [is3D, setIs3D] = useState(true);
   const [isOrbiting, setIsOrbiting] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(true);
@@ -309,12 +302,12 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
 
       map.flyTo({
         center: [site.lng, site.lat],
-        zoom: site.zoom ?? 17,
-        pitch: is3DRef.current ? (site.pitch ?? 58) : 0,
+        zoom: site.zoom ?? 16.4,
+        pitch: is3DRef.current ? (site.pitch ?? 50) : 0,
         bearing: site.bearing ?? 0,
-        duration: 2100,
+        duration: 2000,
         essential: true,
-        curve: 1.45,
+        curve: 1.4,
       });
     },
     [stopOrbit]
@@ -331,7 +324,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
         map.flyTo({
           center: [106.65, 16.0],
           zoom: 5.5,
-          pitch: is3DRef.current ? 36 : 0,
+          pitch: is3DRef.current ? 32 : 0,
           bearing: -8,
           duration: 1800,
           essential: true,
@@ -347,7 +340,6 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     [flyToSite, stopOrbit]
   );
 
-  // Sync active marker visual state without recreating markers
   useEffect(() => {
     Object.entries(markerElsRef.current).forEach(([id, refs]) => {
       const isActive = id === activeSite.id;
@@ -356,7 +348,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     });
   }, [activeSite.id]);
 
-  // Initialize MapLibre GL 3D Map
+  // Initialize Razor-Sharp OpenFreeMap Vector 3D Map
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container) return;
@@ -365,125 +357,13 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
 
     const map = new maplibregl.Map({
       container,
+      style: 'https://tiles.openfreemap.org/styles/liberty',
       center: [initial.lng, initial.lat],
-      zoom: initial.zoom ?? 17.2,
-      pitch: initial.pitch ?? 60,
-      bearing: initial.bearing ?? 18,
-      maxPitch: 78,
+      zoom: initial.zoom ?? 16.4,
+      pitch: initial.pitch ?? 50,
+      bearing: initial.bearing ?? 16,
+      maxPitch: 68,
       attributionControl: { compact: true },
-      style: {
-        version: 8,
-        sources: {
-          'esri-satellite': {
-            type: 'raster',
-            tiles: [
-              'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-            ],
-            tileSize: 256,
-            maxzoom: 19,
-            attribution: 'Esri World Imagery',
-          },
-          'esri-labels': {
-            type: 'raster',
-            tiles: [
-              'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-            ],
-            tileSize: 256,
-            maxzoom: 18,
-          },
-          'esri-topo': {
-            type: 'raster',
-            tiles: [
-              'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-            ],
-            tileSize: 256,
-            maxzoom: 18,
-            attribution: 'Esri World Topo',
-          },
-          'carto-dark': {
-            type: 'raster',
-            tiles: [
-              'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
-            ],
-            tileSize: 256,
-            maxzoom: 19,
-            attribution: 'CARTO',
-          },
-          'terrain-dem': {
-            type: 'raster-dem',
-            tiles: [
-              'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
-            ],
-            encoding: 'terrarium',
-            tileSize: 256,
-            maxzoom: 15,
-          },
-          'heritage-arcs': {
-            type: 'geojson',
-            data: HERITAGE_ARCS_GEOJSON,
-          },
-        },
-        layers: [
-          {
-            id: 'layer-satellite',
-            type: 'raster',
-            source: 'esri-satellite',
-            layout: { visibility: 'visible' },
-          },
-          {
-            id: 'layer-labels',
-            type: 'raster',
-            source: 'esri-labels',
-            paint: { 'raster-opacity': 0.78 },
-            layout: { visibility: 'visible' },
-          },
-          {
-            id: 'layer-topo',
-            type: 'raster',
-            source: 'esri-topo',
-            layout: { visibility: 'none' },
-          },
-          {
-            id: 'layer-hillshade',
-            type: 'hillshade',
-            source: 'terrain-dem',
-            layout: { visibility: 'none' },
-            paint: {
-              'hillshade-exaggeration': 0.55,
-              'hillshade-shadow-color': '#0d1c16',
-              'hillshade-highlight-color': '#faf7f0',
-            },
-          },
-          {
-            id: 'layer-dark',
-            type: 'raster',
-            source: 'carto-dark',
-            layout: { visibility: 'none' },
-          },
-          {
-            id: 'heritage-arcs-glow',
-            type: 'line',
-            source: 'heritage-arcs',
-            paint: {
-              'line-color': '#d4af37',
-              'line-width': 6,
-              'line-opacity': 0.22,
-              'line-blur': 4,
-            },
-          },
-          {
-            id: 'heritage-arcs-line',
-            type: 'line',
-            source: 'heritage-arcs',
-            paint: {
-              'line-color': '#d4af37',
-              'line-width': 1.8,
-              'line-opacity': 0.85,
-              'line-dasharray': [2.5, 2],
-            },
-          },
-        ],
-      },
     });
 
     mapRef.current = map;
@@ -514,22 +394,70 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
 
     map.on('load', () => {
       try {
-        map.setTerrain({ source: 'terrain-dem', exaggeration: 1.65 });
+        if (!map.getSource('terrain-dem')) {
+          map.addSource('terrain-dem', {
+            type: 'raster-dem',
+            tiles: [
+              'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+            ],
+            encoding: 'terrarium',
+            tileSize: 256,
+            maxzoom: 15,
+          });
+        }
+        map.setTerrain({ source: 'terrain-dem', exaggeration: 1.2 });
       } catch {
         // Fallback gracefully if terrain DEM is unsupported
       }
 
       try {
+        if (!map.getSource('heritage-arcs')) {
+          map.addSource('heritage-arcs', {
+            type: 'geojson',
+            data: HERITAGE_ARCS_GEOJSON,
+          });
+        }
+        if (!map.getLayer('heritage-arcs-glow')) {
+          map.addLayer({
+            id: 'heritage-arcs-glow',
+            type: 'line',
+            source: 'heritage-arcs',
+            paint: {
+              'line-color': '#b88a38',
+              'line-width': 6,
+              'line-opacity': 0.25,
+              'line-blur': 4,
+            },
+          });
+        }
+        if (!map.getLayer('heritage-arcs-line')) {
+          map.addLayer({
+            id: 'heritage-arcs-line',
+            type: 'line',
+            source: 'heritage-arcs',
+            paint: {
+              'line-color': '#98281a',
+              'line-width': 2.2,
+              'line-opacity': 0.85,
+              'line-dasharray': [2.5, 2],
+            },
+          });
+        }
+      } catch {
+        // Ignore if style doesn't allow custom layer injection
+      }
+
+      try {
         map.setSky({
-          'sky-color': '#183028',
-          'sky-horizon-blend': 0.55,
-          'horizon-color': '#d6c6a8',
-          'horizon-fog-blend': 0.72,
-          'fog-color': '#e8dcc8',
-          'fog-ground-blend': 0.35,
+          'sky-color': '#b8d4e8',
+          'sky-horizon-blend': 0.5,
+          'horizon-color': '#efe8dc',
+          'horizon-fog-blend': 0.6,
+          'fog-color': '#f5f0e6',
+          'fog-ground-blend': 0.25,
         });
       } catch {
-        // Ignore if MapLibre sky isn't supported in WebGL context
+        // Ignore if sky isn't supported
       }
 
       updateTelemetry();
@@ -602,24 +530,6 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     };
   }, [flyToSite, initialSiteId, stopOrbit]);
 
-  // Switch map style layers
-  const handleStyleChange = (mode: MapStyleMode) => {
-    setStyleMode(mode);
-    const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
-
-    const vis = (show: boolean) => (show ? 'visible' : 'none');
-    try {
-      map.setLayoutProperty('layer-satellite', 'visibility', vis(mode === 'satellite'));
-      map.setLayoutProperty('layer-labels', 'visibility', vis(mode === 'satellite'));
-      map.setLayoutProperty('layer-topo', 'visibility', vis(mode === 'relief'));
-      map.setLayoutProperty('layer-hillshade', 'visibility', vis(mode === 'relief'));
-      map.setLayoutProperty('layer-dark', 'visibility', vis(mode === 'dark'));
-    } catch {
-      // Ignore if layers are not yet ready
-    }
-  };
-
   const toggle3DMode = () => {
     const next = !is3D;
     is3DRef.current = next;
@@ -628,8 +538,8 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     if (!map) return;
 
     try {
-      if (next) {
-        map.setTerrain({ source: 'terrain-dem', exaggeration: 1.65 });
+      if (next && map.getSource('terrain-dem')) {
+        map.setTerrain({ source: 'terrain-dem', exaggeration: 1.2 });
       } else {
         map.setTerrain(null);
       }
@@ -638,8 +548,8 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     }
 
     map.easeTo({
-      pitch: next ? (activeSite.pitch ?? 58) : 0,
-      duration: 900,
+      pitch: next ? (activeSite.pitch ?? 50) : 0,
+      duration: 850,
     });
   };
 
@@ -654,7 +564,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     if (!is3DRef.current) {
       is3DRef.current = true;
       setIs3D(true);
-      map.easeTo({ pitch: 58, duration: 600 });
+      map.easeTo({ pitch: 50, duration: 600 });
     }
 
     isOrbitingRef.current = true;
@@ -684,7 +594,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
         compactHeight ? 'h-[540px] sm:h-[620px]' : 'h-full'
       }`}
     >
-      {/* MapLibre WebGL Canvas */}
+      {/* MapLibre Vector 3D WebGL Canvas */}
       <div ref={mapContainerRef} className="absolute inset-0 h-full w-full" />
 
       {/* Top-Left: Atlas Title & Region Jumpers */}
@@ -721,50 +631,8 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
         </div>
       </div>
 
-      {/* Top-Right: Style Switcher, 3D/2D, Orbit & Zoom Controls */}
+      {/* Top-Right: Compact 3D/2D, Orbit & Zoom Controls */}
       <div className="pointer-events-none absolute right-3 top-3 sm:right-5 sm:top-5 z-20 flex flex-col items-end gap-2">
-        <div className="pointer-events-auto hm3d-glass flex items-center gap-1 rounded-full p-1">
-          <button
-            type="button"
-            onClick={() => handleStyleChange('satellite')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-              styleMode === 'satellite'
-                ? 'bg-brass text-forest'
-                : 'text-paper/80 hover:text-paper'
-            }`}
-            title="Vệ tinh 3D"
-          >
-            <Globe2 className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">{t('map.layerSatellite', 'Vệ tinh')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleStyleChange('relief')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-              styleMode === 'relief'
-                ? 'bg-brass text-forest'
-                : 'text-paper/80 hover:text-paper'
-            }`}
-            title="Địa hình"
-          >
-            <Mountain className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">{t('map.layerRelief', 'Địa hình')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleStyleChange('dark')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-              styleMode === 'dark'
-                ? 'bg-brass text-forest'
-                : 'text-paper/80 hover:text-paper'
-            }`}
-            title="Bản đồ đêm"
-          >
-            <Layers className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">{t('map.layerDark', 'Đêm')}</span>
-          </button>
-        </div>
-
         <div className="pointer-events-auto hm3d-glass flex items-center gap-1 rounded-full p-1">
           <button
             type="button"
@@ -842,10 +710,10 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
         </span>
         <span className="h-3 w-px bg-paper/20" />
         <span>
-          Z: <strong ref={telZoomRef}>{activeSite.zoom?.toFixed(1) ?? '17.0'}</strong>
+          Z: <strong ref={telZoomRef}>{activeSite.zoom?.toFixed(1) ?? '16.4'}</strong>
         </span>
         <span>
-          PITCH: <strong ref={telPitchRef}>{activeSite.pitch ?? 60}°</strong>
+          PITCH: <strong ref={telPitchRef}>{activeSite.pitch ?? 50}°</strong>
         </span>
         <span>
           HDG: <strong ref={telBearingRef}>0°</strong>
@@ -854,8 +722,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
 
       {/* Desktop Right Field Dossier Drawer */}
       {drawerOpen && (
-        <aside className="hidden lg:flex flex-col absolute right-5 top-28 bottom-5 z-20 w-[380px] rounded-xl hm3d-glass text-paper overflow-hidden">
-          {/* Quick Site Switcher Strip */}
+        <aside className="hidden lg:flex flex-col absolute right-5 top-20 bottom-5 z-20 w-[380px] rounded-xl hm3d-glass text-paper overflow-hidden">
           <div className="flex items-center justify-between border-b border-paper/10 px-4 py-3">
             <div className="flex items-center gap-1.5">
               <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-brass-light">
@@ -886,9 +753,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
             </div>
           </div>
 
-          {/* Scrollable Dossier Body */}
           <div className="hm3d-scroll flex-1 overflow-y-auto p-4 space-y-4">
-            {/* Quick Site Pills */}
             <div className="flex flex-wrap gap-1.5">
               {HERITAGE_SITES.map((s) => (
                 <button
@@ -916,7 +781,6 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
               <p className="text-xs text-paper/65 mt-0.5">{currentSite.subName}</p>
             </div>
 
-            {/* Inline 3D Preview */}
             <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-brass/30 bg-[#07110d]">
               <model-viewer
                 key={`dossier-${currentSite.slug}`}
@@ -955,7 +819,6 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
             <p className="text-xs leading-relaxed text-paper/80">{currentSite.description}</p>
           </div>
 
-          {/* Dossier Footer CTA */}
           <div className="border-t border-paper/10 p-4">
             <Link
               to={`/products/${currentSite.slug}`}
