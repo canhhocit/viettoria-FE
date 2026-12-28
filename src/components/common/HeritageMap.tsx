@@ -9,7 +9,6 @@ import {
   Compass,
   Maximize2,
   Minus,
-  Orbit,
   PanelRightClose,
   PanelRightOpen,
   Plus,
@@ -65,9 +64,9 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     heroImage: '/images/chua-mot-cot-hero.webp',
     description:
       'Đài hoa sen nghìn năm tuổi, biểu tượng kiến trúc Phật giáo kinh thành Thăng Long thời Lý thịnh trị.',
-    zoom: 16.4,
-    pitch: 50,
-    bearing: -22,
+    zoom: 15.8,
+    pitch: 32,
+    bearing: -14,
     elevationM: 12,
   },
   {
@@ -86,9 +85,9 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     heroImage: '/images/khue-van-cac.webp',
     description:
       'Biểu tượng tinh hoa hiếu học của đất kinh kỳ, kiến trúc gỗ lầu vuông giao hòa trời đất.',
-    zoom: 16.5,
-    pitch: 52,
-    bearing: 16,
+    zoom: 16.0,
+    pitch: 34,
+    bearing: 12,
     elevationM: 14,
   },
   {
@@ -107,9 +106,9 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     heroImage: '/images/cot-co-ha-noi.webp',
     description:
       'Kỳ đài kiên cố xây dựng bằng gạch vồ nung, chứng nhân lịch sử thăng trầm của kinh đô nghìn năm.',
-    zoom: 16.4,
-    pitch: 50,
-    bearing: -30,
+    zoom: 15.8,
+    pitch: 32,
+    bearing: -18,
     elevationM: 15,
   },
   {
@@ -128,9 +127,9 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     heroImage: '/images/ngo-mon-hue.webp',
     description:
       'Đỉnh cao kiến trúc cung đình triều Nguyễn với kết cấu lầu Ngũ Phụng chín tầng đao cong lộng lẫy.',
-    zoom: 16.1,
-    pitch: 50,
-    bearing: 28,
+    zoom: 15.6,
+    pitch: 34,
+    bearing: 20,
     elevationM: 9,
   },
   {
@@ -149,9 +148,9 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     heroImage: '/images/ben-nha-rong.webp',
     description:
       'Giao thoa giữa kiến trúc Pháp thuộc và hoa văn rồng Á Đông bên dòng sông Sài Gòn phồn hoa.',
-    zoom: 16.2,
-    pitch: 48,
-    bearing: -16,
+    zoom: 15.7,
+    pitch: 30,
+    bearing: -12,
     elevationM: 5,
   },
   {
@@ -170,9 +169,9 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     heroImage: '/3D/lau-gac-poster.webp',
     description:
       'Mô hình lầu gác tái hiện kiến trúc thời Lê Sơ trên cơ sở nghiên cứu các hình thái kiến trúc và hiện vật khảo cổ đồng đại.',
-    zoom: 16.2,
-    pitch: 50,
-    bearing: 36,
+    zoom: 15.7,
+    pitch: 32,
+    bearing: 24,
     elevationM: 13,
   },
 ];
@@ -232,8 +231,6 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerElsRef = useRef<Record<string, { pin: HTMLDivElement; pulse: HTMLDivElement }>>({});
-  const orbitRafRef = useRef<number>(0);
-  const isOrbitingRef = useRef(false);
   const is3DRef = useRef(true);
 
   const telCoordsRef = useRef<HTMLSpanElement>(null);
@@ -247,7 +244,6 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
   );
   const [activeRegion, setActiveRegion] = useState<'all' | 'hanoi' | 'hue' | 'saigon'>('all');
   const [is3D, setIs3D] = useState(true);
-  const [isOrbiting, setIsOrbiting] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [isFullscreen3D, setIsFullscreen3D] = useState(false);
@@ -284,39 +280,25 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     [activeSite, getLocalizedSite]
   );
 
-  const stopOrbit = useCallback(() => {
-    isOrbitingRef.current = false;
-    setIsOrbiting(false);
-    if (orbitRafRef.current) {
-      window.cancelAnimationFrame(orbitRafRef.current);
-      orbitRafRef.current = 0;
-    }
+  const flyToSite = useCallback((site: HeritageSiteLocation) => {
+    setActiveSite(site);
+    const map = mapRef.current;
+    if (!map) return;
+
+    map.flyTo({
+      center: [site.lng, site.lat],
+      zoom: site.zoom ?? 15.8,
+      pitch: is3DRef.current ? (site.pitch ?? 32) : 0,
+      bearing: site.bearing ?? 0,
+      duration: 1600,
+      essential: true,
+      curve: 1.35,
+    });
   }, []);
-
-  const flyToSite = useCallback(
-    (site: HeritageSiteLocation) => {
-      setActiveSite(site);
-      stopOrbit();
-      const map = mapRef.current;
-      if (!map) return;
-
-      map.flyTo({
-        center: [site.lng, site.lat],
-        zoom: site.zoom ?? 16.4,
-        pitch: is3DRef.current ? (site.pitch ?? 50) : 0,
-        bearing: site.bearing ?? 0,
-        duration: 2000,
-        essential: true,
-        curve: 1.4,
-      });
-    },
-    [stopOrbit]
-  );
 
   const jumpToRegion = useCallback(
     (region: 'all' | 'hanoi' | 'hue' | 'saigon') => {
       setActiveRegion(region);
-      stopOrbit();
       const map = mapRef.current;
       if (!map) return;
 
@@ -324,9 +306,9 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
         map.flyTo({
           center: [106.65, 16.0],
           zoom: 5.5,
-          pitch: is3DRef.current ? 32 : 0,
-          bearing: -8,
-          duration: 1800,
+          pitch: is3DRef.current ? 20 : 0,
+          bearing: 0,
+          duration: 1500,
           essential: true,
         });
         return;
@@ -337,7 +319,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
         flyToSite(site);
       }
     },
-    [flyToSite, stopOrbit]
+    [flyToSite]
   );
 
   useEffect(() => {
@@ -348,7 +330,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     });
   }, [activeSite.id]);
 
-  // Initialize Razor-Sharp OpenFreeMap Vector 3D Map
+  // Initialize Verified Crisp CARTO Voyager Vector GL Map
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container) return;
@@ -357,12 +339,12 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
 
     const map = new maplibregl.Map({
       container,
-      style: 'https://tiles.openfreemap.org/styles/liberty',
+      style: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
       center: [initial.lng, initial.lat],
-      zoom: initial.zoom ?? 16.4,
-      pitch: initial.pitch ?? 50,
-      bearing: initial.bearing ?? 16,
-      maxPitch: 68,
+      zoom: initial.zoom ?? 16.0,
+      pitch: initial.pitch ?? 34,
+      bearing: initial.bearing ?? 12,
+      maxPitch: 60,
       attributionControl: { compact: true },
     });
 
@@ -393,23 +375,6 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     };
 
     map.on('load', () => {
-      try {
-        if (!map.getSource('terrain-dem')) {
-          map.addSource('terrain-dem', {
-            type: 'raster-dem',
-            tiles: [
-              'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
-            ],
-            encoding: 'terrarium',
-            tileSize: 256,
-            maxzoom: 15,
-          });
-        }
-        map.setTerrain({ source: 'terrain-dem', exaggeration: 1.2 });
-      } catch {
-        // Fallback gracefully if terrain DEM is unsupported
-      }
-
       try {
         if (!map.getSource('heritage-arcs')) {
           map.addSource('heritage-arcs', {
@@ -447,26 +412,10 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
         // Ignore if style doesn't allow custom layer injection
       }
 
-      try {
-        map.setSky({
-          'sky-color': '#b8d4e8',
-          'sky-horizon-blend': 0.5,
-          'horizon-color': '#efe8dc',
-          'horizon-fog-blend': 0.6,
-          'fog-color': '#f5f0e6',
-          'fog-ground-blend': 0.25,
-        });
-      } catch {
-        // Ignore if sky isn't supported
-      }
-
       updateTelemetry();
     });
 
     map.on('move', updateTelemetry);
-    map.on('mousedown', stopOrbit);
-    map.on('touchstart', stopOrbit);
-    map.on('wheel', stopOrbit);
 
     // Mount custom photo markers
     const createdMarkers: maplibregl.Marker[] = [];
@@ -522,13 +471,12 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     });
 
     return () => {
-      stopOrbit();
       createdMarkers.forEach((m) => m.remove());
       markerElsRef.current = {};
       map.remove();
       mapRef.current = null;
     };
-  }, [flyToSite, initialSiteId, stopOrbit]);
+  }, [flyToSite, initialSiteId]);
 
   const toggle3DMode = () => {
     const next = !is3D;
@@ -537,47 +485,10 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     const map = mapRef.current;
     if (!map) return;
 
-    try {
-      if (next && map.getSource('terrain-dem')) {
-        map.setTerrain({ source: 'terrain-dem', exaggeration: 1.2 });
-      } else {
-        map.setTerrain(null);
-      }
-    } catch {
-      // ignore
-    }
-
     map.easeTo({
-      pitch: next ? (activeSite.pitch ?? 50) : 0,
-      duration: 850,
+      pitch: next ? (activeSite.pitch ?? 34) : 0,
+      duration: 650,
     });
-  };
-
-  const toggleOrbit = () => {
-    if (isOrbitingRef.current) {
-      stopOrbit();
-      return;
-    }
-    const map = mapRef.current;
-    if (!map) return;
-
-    if (!is3DRef.current) {
-      is3DRef.current = true;
-      setIs3D(true);
-      map.easeTo({ pitch: 50, duration: 600 });
-    }
-
-    isOrbitingRef.current = true;
-    setIsOrbiting(true);
-
-    const step = () => {
-      if (!isOrbitingRef.current || !mapRef.current) return;
-      mapRef.current.rotateTo((mapRef.current.getBearing() + 0.16) % 360, {
-        duration: 0,
-      });
-      orbitRafRef.current = window.requestAnimationFrame(step);
-    };
-    orbitRafRef.current = window.requestAnimationFrame(step);
   };
 
   const cycleSite = (delta: number) => {
@@ -594,19 +505,12 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
         compactHeight ? 'h-[540px] sm:h-[620px]' : 'h-full'
       }`}
     >
-      {/* MapLibre Vector 3D WebGL Canvas */}
+      {/* MapLibre Vector WebGL Canvas */}
       <div ref={mapContainerRef} className="absolute inset-0 h-full w-full" />
 
-      {/* Top-Left: Atlas Title & Region Jumpers */}
-      <div className="pointer-events-none absolute left-3 top-3 sm:left-5 sm:top-5 z-20 flex flex-col gap-2 max-w-[calc(100%-84px)]">
-        <div className="pointer-events-auto hm3d-glass inline-flex flex-wrap items-center gap-1.5 rounded-full px-2.5 py-1.5">
-          <div className="flex items-center gap-1.5 px-2 text-brass-light">
-            <Compass className="h-3.5 w-3.5" />
-            <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] hidden sm:inline">
-              {t('mapPage.subtitle', 'Bản Đồ 3D Thực Địa')}
-            </span>
-          </div>
-          <div className="h-3.5 w-px bg-paper/15 hidden sm:block" />
+      {/* Top-Left: Clean Region Filter Pills Only */}
+      <div className="pointer-events-none absolute left-3 top-3 sm:left-5 sm:top-5 z-20">
+        <div className="pointer-events-auto hm3d-glass inline-flex flex-wrap items-center gap-1 rounded-full p-1">
           {(
             [
               { id: 'all', label: t('map.allRegions', 'Toàn quốc') },
@@ -619,10 +523,10 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
               key={r.id}
               type="button"
               onClick={() => jumpToRegion(r.id)}
-              className={`rounded-full px-2.5 py-1 font-sans text-[11px] font-semibold transition-all ${
+              className={`rounded-full px-3 py-1 font-sans text-[11px] font-semibold transition-all ${
                 activeRegion === r.id
                   ? 'bg-brass text-forest shadow-sm'
-                  : 'text-paper/80 hover:bg-paper/10 hover:text-paper'
+                  : 'text-paper/85 hover:bg-paper/10 hover:text-paper'
               }`}
             >
               {r.label}
@@ -631,8 +535,8 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
         </div>
       </div>
 
-      {/* Top-Right: Compact 3D/2D, Orbit & Zoom Controls */}
-      <div className="pointer-events-none absolute right-3 top-3 sm:right-5 sm:top-5 z-20 flex flex-col items-end gap-2">
+      {/* Top-Right: Minimal Camera & Dossier Controls */}
+      <div className="pointer-events-none absolute right-3 top-3 sm:right-5 sm:top-5 z-20">
         <div className="pointer-events-auto hm3d-glass flex items-center gap-1 rounded-full p-1">
           <button
             type="button"
@@ -643,43 +547,27 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
           >
             {is3D ? '3D' : '2D'}
           </button>
-          <button
-            type="button"
-            onClick={toggleOrbit}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-              isOrbiting
-                ? 'bg-brass text-forest'
-                : 'text-paper/80 hover:text-paper'
-            }`}
-            title={t('map.orbit360', 'Bay xoay 360° quanh di sản')}
-          >
-            <Orbit className={`h-3.5 w-3.5 ${isOrbiting ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">360°</span>
-          </button>
           <div className="h-3.5 w-px bg-paper/15" />
           <button
             type="button"
-            onClick={() => mapRef.current?.zoomIn({ duration: 300 })}
-            className="rounded-full p-1.5 text-paper/80 hover:bg-paper/10 hover:text-paper"
+            onClick={() => mapRef.current?.zoomIn({ duration: 280 })}
+            className="rounded-full p-1.5 text-paper/85 hover:bg-paper/10 hover:text-paper"
             aria-label="Phóng to"
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
-            onClick={() => mapRef.current?.zoomOut({ duration: 300 })}
-            className="rounded-full p-1.5 text-paper/80 hover:bg-paper/10 hover:text-paper"
+            onClick={() => mapRef.current?.zoomOut({ duration: 280 })}
+            className="rounded-full p-1.5 text-paper/85 hover:bg-paper/10 hover:text-paper"
             aria-label="Thu nhỏ"
           >
             <Minus className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
-            onClick={() => {
-              stopOrbit();
-              mapRef.current?.easeTo({ bearing: 0, duration: 500 });
-            }}
-            className="rounded-full p-1.5 text-paper/80 hover:bg-paper/10 hover:text-paper"
+            onClick={() => mapRef.current?.easeTo({ bearing: 0, duration: 450 })}
+            className="rounded-full p-1.5 text-paper/85 hover:bg-paper/10 hover:text-paper"
             title="Hướng Bắc"
             aria-label="Đưa về hướng Bắc"
           >
@@ -690,7 +578,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
           <button
             type="button"
             onClick={() => setDrawerOpen((v) => !v)}
-            className="hidden lg:inline-flex rounded-full p-1.5 text-paper/80 hover:bg-paper/10 hover:text-paper"
+            className="hidden lg:inline-flex rounded-full p-1.5 text-paper/85 hover:bg-paper/10 hover:text-paper"
             title={drawerOpen ? 'Thu gọn hồ sơ' : 'Mở hồ sơ di sản'}
             aria-label="Bật/tắt bảng hồ sơ"
           >
@@ -703,17 +591,17 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
         </div>
       </div>
 
-      {/* Bottom-Left: Live Geodetic Telemetry HUD */}
-      <div className="pointer-events-none absolute bottom-4 left-3 sm:left-5 z-20 hidden sm:flex items-center gap-3 hm3d-glass-subtle rounded-full px-3.5 py-1.5 font-mono text-[10.5px] text-paper/85">
+      {/* Bottom-Left: Compact Coordinates Pill */}
+      <div className="pointer-events-none absolute bottom-4 left-3 sm:left-5 z-20 hidden sm:flex items-center gap-3 hm3d-glass-subtle rounded-full px-3.5 py-1.5 font-mono text-[10.5px] text-paper/90">
         <span ref={telCoordsRef} className="text-brass-light">
           {formatCoordinates(activeSite)}
         </span>
         <span className="h-3 w-px bg-paper/20" />
         <span>
-          Z: <strong ref={telZoomRef}>{activeSite.zoom?.toFixed(1) ?? '16.4'}</strong>
+          Z: <strong ref={telZoomRef}>{activeSite.zoom?.toFixed(1) ?? '16.0'}</strong>
         </span>
         <span>
-          PITCH: <strong ref={telPitchRef}>{activeSite.pitch ?? 50}°</strong>
+          PITCH: <strong ref={telPitchRef}>{activeSite.pitch ?? 34}°</strong>
         </span>
         <span>
           HDG: <strong ref={telBearingRef}>0°</strong>
@@ -722,7 +610,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
 
       {/* Desktop Right Field Dossier Drawer */}
       {drawerOpen && (
-        <aside className="hidden lg:flex flex-col absolute right-5 top-20 bottom-5 z-20 w-[380px] rounded-xl hm3d-glass text-paper overflow-hidden">
+        <aside className="hidden lg:flex flex-col absolute right-5 top-20 bottom-5 z-20 w-[370px] rounded-xl hm3d-glass text-paper overflow-hidden">
           <div className="flex items-center justify-between border-b border-paper/10 px-4 py-3">
             <div className="flex items-center gap-1.5">
               <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-brass-light">
@@ -811,7 +699,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
                 <span className="text-brass-light">{formatCoordinates(currentSite)}</span>
               </div>
               <div>
-                <span className="block text-paper/45 uppercase">Cao độ địa hình</span>
+                <span className="block text-paper/45 uppercase">Cao độ</span>
                 <span className="text-paper">+{currentSite.elevationM ?? 10}m ASL</span>
               </div>
             </div>
