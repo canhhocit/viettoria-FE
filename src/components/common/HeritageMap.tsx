@@ -1,23 +1,31 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import { 
-  ArrowRight, 
-  Compass, 
-  Maximize2, 
-  Layers, 
-  X
+import * as maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Globe2,
+  Layers,
+  Maximize2,
+  Minus,
+  Mountain,
+  Orbit,
+  PanelRightClose,
+  PanelRightOpen,
+  Plus,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { getLocalizedProduct } from '../../utils/localizedEntities';
-import { LiquidMediaSelector } from './LiquidMediaSelector';
 import {
   resolve3DModelUrl,
   resolve3DPreview,
   resolveImageUrl,
-  VIETTORIA_IMAGES,
 } from '../../utils/mediaResolver';
+import '../../styles/heritage-map-3d.css';
 
 export interface HeritageSiteLocation {
   id: string;
@@ -34,6 +42,10 @@ export interface HeritageSiteLocation {
   lng: number;
   heroImage: string;
   description: string;
+  zoom?: number;
+  pitch?: number;
+  bearing?: number;
+  elevationM?: number;
 }
 
 const formatCoordinates = (site: HeritageSiteLocation) =>
@@ -54,7 +66,12 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     lat: 21.03583,
     lng: 105.83362,
     heroImage: '/images/chua-mot-cot-hero.webp',
-    description: 'Đài hoa sen nghìn năm tuổi, biểu tượng kiến trúc Phật giáo kinh thành Thăng Long thời Lý thịnh trị.',
+    description:
+      'Đài hoa sen nghìn năm tuổi, biểu tượng kiến trúc Phật giáo kinh thành Thăng Long thời Lý thịnh trị.',
+    zoom: 17.2,
+    pitch: 60,
+    bearing: -24,
+    elevationM: 12,
   },
   {
     id: '2',
@@ -70,7 +87,12 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     lat: 21.02861,
     lng: 105.83556,
     heroImage: '/images/khue-van-cac.webp',
-    description: 'Biểu tượng tinh hoa hiếu học của đất kinh kỳ, kiến trúc gỗ lầu vuông giao hòa trời đất.',
+    description:
+      'Biểu tượng tinh hoa hiếu học của đất kinh kỳ, kiến trúc gỗ lầu vuông giao hòa trời đất.',
+    zoom: 17.4,
+    pitch: 62,
+    bearing: 18,
+    elevationM: 14,
   },
   {
     id: '3',
@@ -86,7 +108,12 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     lat: 21.0325,
     lng: 105.83972,
     heroImage: '/images/cot-co-ha-noi.webp',
-    description: 'Kỳ đài kiên cố xây dựng bằng gạch vồ nung, chứng nhân lịch sử thăng trầm của kinh đô nghìn năm.',
+    description:
+      'Kỳ đài kiên cố xây dựng bằng gạch vồ nung, chứng nhân lịch sử thăng trầm của kinh đô nghìn năm.',
+    zoom: 17.1,
+    pitch: 58,
+    bearing: -35,
+    elevationM: 15,
   },
   {
     id: '4',
@@ -102,7 +129,12 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     lat: 16.46768,
     lng: 107.57918,
     heroImage: '/images/ngo-mon-hue.webp',
-    description: 'Đỉnh cao kiến trúc cung đình triều Nguyễn với kết cấu lầu Ngũ Phụng chín tầng đao cong lộng lẫy.',
+    description:
+      'Đỉnh cao kiến trúc cung đình triều Nguyễn với kết cấu lầu Ngũ Phụng chín tầng đao cong lộng lẫy.',
+    zoom: 16.8,
+    pitch: 60,
+    bearing: 32,
+    elevationM: 9,
   },
   {
     id: '5',
@@ -118,7 +150,12 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     lat: 10.76824,
     lng: 106.70686,
     heroImage: '/images/ben-nha-rong.webp',
-    description: 'Giao thoa giữa kiến trúc Pháp thuộc và hoa văn rồng Á Đông bên dòng sông Sài Gòn phồn hoa.',
+    description:
+      'Giao thoa giữa kiến trúc Pháp thuộc và hoa văn rồng Á Đông bên dòng sông Sài Gòn phồn hoa.',
+    zoom: 16.9,
+    pitch: 56,
+    bearing: -18,
+    elevationM: 5,
   },
   {
     id: '6',
@@ -134,647 +171,903 @@ export const HERITAGE_SITES: HeritageSiteLocation[] = [
     lat: 21.03444,
     lng: 105.84278,
     heroImage: '/3D/lau-gac-poster.webp',
-    description: 'Mô hình lầu gác tái hiện kiến trúc thời Lê Sơ trên cơ sở nghiên cứu các hình thái kiến trúc và hiện vật khảo cổ đồng đại.',
+    description:
+      'Mô hình lầu gác tái hiện kiến trúc thời Lê Sơ trên cơ sở nghiên cứu các hình thái kiến trúc và hiện vật khảo cổ đồng đại.',
+    zoom: 16.9,
+    pitch: 58,
+    bearing: 42,
+    elevationM: 13,
   },
 ];
+
+type MapStyleMode = 'satellite' | 'relief' | 'dark';
+
+function buildCurvedArc(
+  start: [number, number],
+  end: [number, number],
+  curveOffsetLng = 1.6,
+  steps = 40
+): [number, number][] {
+  const pts: [number, number][] = [];
+  const midLng = (start[0] + end[0]) * 0.5 + curveOffsetLng;
+  const midLat = (start[1] + end[1]) * 0.5;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const inv = 1 - t;
+    const lng = inv * inv * start[0] + 2 * inv * t * midLng + t * t * end[0];
+    const lat = inv * inv * start[1] + 2 * inv * t * midLat + t * t * end[1];
+    pts.push([lng, lat]);
+  }
+  return pts;
+}
+
+const HERITAGE_ARCS_GEOJSON: maplibregl.GeoJSONSourceSpecification['data'] = {
+  type: 'FeatureCollection',
+  features: [
+    {
+      type: 'Feature',
+      properties: { route: 'thang-long-to-hue' },
+      geometry: {
+        type: 'LineString',
+        coordinates: buildCurvedArc([105.83556, 21.02861], [107.57918, 16.46768], 1.4),
+      },
+    },
+    {
+      type: 'Feature',
+      properties: { route: 'hue-to-saigon' },
+      geometry: {
+        type: 'LineString',
+        coordinates: buildCurvedArc([107.57918, 16.46768], [106.70686, 10.76824], 1.8),
+      },
+    },
+  ],
+};
 
 interface HeritageMapProps {
   initialSiteId?: string;
   compactHeight?: boolean;
 }
 
-export const HeritageMap: React.FC<HeritageMapProps> = ({ 
-  initialSiteId, 
-  compactHeight = false 
+export const HeritageMap: React.FC<HeritageMapProps> = ({
+  initialSiteId,
+  compactHeight = false,
 }) => {
   const { t, language } = useLanguage();
+
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const tileLayersRef = useRef<{ osmStandard: L.TileLayer; esriSatellite: L.TileLayer } | null>(null);
-  const markersRef = useRef<{ [key: string]: L.Marker }>({});
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markerElsRef = useRef<Record<string, { pin: HTMLDivElement; pulse: HTMLDivElement }>>({});
+  const orbitRafRef = useRef<number>(0);
+  const isOrbitingRef = useRef(false);
+  const is3DRef = useRef(true);
+
+  // Direct DOM refs for zero-rerender telemetry HUD
+  const telCoordsRef = useRef<HTMLSpanElement>(null);
+  const telZoomRef = useRef<HTMLSpanElement>(null);
+  const telPitchRef = useRef<HTMLSpanElement>(null);
+  const telBearingRef = useRef<HTMLSpanElement>(null);
+  const compassArrowRef = useRef<HTMLDivElement>(null);
 
   const [activeSite, setActiveSite] = useState<HeritageSiteLocation>(
-    HERITAGE_SITES.find(s => s.id === initialSiteId) || HERITAGE_SITES[1] // Mặc định Khuê Văn Các
+    () => HERITAGE_SITES.find((s) => s.id === initialSiteId) || HERITAGE_SITES[1]
   );
   const [activeRegion, setActiveRegion] = useState<'all' | 'hanoi' | 'hue' | 'saigon'>('all');
-  const [mapLayerType, setMapLayerType] = useState<'standard' | 'satellite'>('standard');
-  const [mobileTab, setMobileTab] = useState<'map' | 'list'>('map');
-  const [mobileCardOpen, setMobileCardOpen] = useState(true);
-  const [isFullscreen3D, setIsFullscreen3D] = useState<boolean>(false);
+  const [styleMode, setStyleMode] = useState<MapStyleMode>('satellite');
+  const [is3D, setIs3D] = useState(true);
+  const [isOrbiting, setIsOrbiting] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
+  const [isFullscreen3D, setIsFullscreen3D] = useState(false);
 
-  const getLocalizedSite = (site: HeritageSiteLocation): HeritageSiteLocation => {
-    if (language === 'vi') return site;
-    const localized = getLocalizedProduct({
-      id: site.id,
-      slug: site.slug,
-      name: site.name,
-      subName: site.subName,
-      shortDescription: site.description,
-      location: site.location,
-      epoch: site.epoch,
-    } as any, language);
-    return {
-      ...site,
-      name: localized.name || site.name,
-      subName: localized.subName || site.subName,
-      description: localized.shortDescription || site.description,
-      location: localized.location || site.location,
-      epoch: localized.epoch || site.epoch,
-    };
-  };
+  const getLocalizedSite = useCallback(
+    (site: HeritageSiteLocation): HeritageSiteLocation => {
+      if (language === 'vi') return site;
+      const localized = getLocalizedProduct(
+        {
+          id: site.id,
+          slug: site.slug,
+          name: site.name,
+          subName: site.subName,
+          shortDescription: site.description,
+          location: site.location,
+          epoch: site.epoch,
+        } as unknown as Parameters<typeof getLocalizedProduct>[0],
+        language
+      );
+      return {
+        ...site,
+        name: localized.name || site.name,
+        subName: localized.subName || site.subName,
+        description: localized.shortDescription || site.description,
+        location: localized.location || site.location,
+        epoch: localized.epoch || site.epoch,
+      };
+    },
+    [language]
+  );
 
-  const currentSite = getLocalizedSite(activeSite);
+  const currentSite = useMemo(
+    () => getLocalizedSite(activeSite),
+    [activeSite, getLocalizedSite]
+  );
 
-  const cityLabels: Record<string, Record<string, string>> = {
-    hanoi: { vi: 'Hà Nội', en: 'Hanoi', fr: 'Hanoï', zh: '河内', ko: '하노이', ja: 'ハノイ' },
-    hue: { vi: 'Huế', en: 'Hue', fr: 'Hué', zh: '顺化', ko: '후에', ja: 'フエ' },
-    saigon: { vi: 'Sài Gòn', en: 'Saigon', fr: 'Saïgon', zh: '西贡', ko: '사이공', ja: 'サイゴン' },
-  };
-
-  // Chuyển đổi giữa các lớp bản đồ
-  const toggleMapLayer = (type: 'standard' | 'satellite') => {
-    setMapLayerType(type);
-    const map = mapRef.current;
-    const layers = tileLayersRef.current;
-    if (!map || !layers) return;
-    if (type === 'satellite') {
-      map.removeLayer(layers.osmStandard);
-      map.addLayer(layers.esriSatellite);
-    } else {
-      map.removeLayer(layers.esriSatellite);
-      map.addLayer(layers.osmStandard);
+  const stopOrbit = useCallback(() => {
+    isOrbitingRef.current = false;
+    setIsOrbiting(false);
+    if (orbitRafRef.current) {
+      window.cancelAnimationFrame(orbitRafRef.current);
+      orbitRafRef.current = 0;
     }
-  };
+  }, []);
 
-  // Tập trung vào một công trình di sản cụ thể
-  const focusSite = (site: HeritageSiteLocation) => {
-    setActiveSite(site);
-    setMobileCardOpen(true);
+  const flyToSite = useCallback(
+    (site: HeritageSiteLocation) => {
+      setActiveSite(site);
+      stopOrbit();
+      const map = mapRef.current;
+      if (!map) return;
 
-    const map = mapRef.current;
-    if (!map) return;
+      map.flyTo({
+        center: [site.lng, site.lat],
+        zoom: site.zoom ?? 17,
+        pitch: is3DRef.current ? (site.pitch ?? 58) : 0,
+        bearing: site.bearing ?? 0,
+        duration: 2100,
+        essential: true,
+        curve: 1.45,
+      });
+    },
+    [stopOrbit]
+  );
 
-    map.flyTo([site.lat, site.lng], 16.5, { duration: 1.1 });
+  const jumpToRegion = useCallback(
+    (region: 'all' | 'hanoi' | 'hue' | 'saigon') => {
+      setActiveRegion(region);
+      stopOrbit();
+      const map = mapRef.current;
+      if (!map) return;
 
-    // Cập nhật beacon viền vàng cho marker đang chọn
-    Object.entries(markersRef.current).forEach(([id, marker]) => {
-      const el = marker.getElement();
-      if (!el) return;
-      const pin = el.querySelector('.heritage-map-pin');
-      if (pin) {
-        if (id === site.id) {
-          pin.classList.add('heritage-map-pin--selected');
-        } else {
-          pin.classList.remove('heritage-map-pin--selected');
-        }
+      if (region === 'all') {
+        map.flyTo({
+          center: [106.65, 16.0],
+          zoom: 5.5,
+          pitch: is3DRef.current ? 36 : 0,
+          bearing: -8,
+          duration: 1800,
+          essential: true,
+        });
+        return;
       }
-    });
 
-    const marker = markersRef.current[site.id];
-    if (marker) {
-      marker.openPopup();
-    }
-  };
+      const site = HERITAGE_SITES.find((s) => s.city === region);
+      if (site) {
+        flyToSite(site);
+      }
+    },
+    [flyToSite, stopOrbit]
+  );
 
-  // Bay đến vùng miền hoặc toàn cảnh
-  const flyToRegion = (region: 'all' | 'hanoi' | 'hue' | 'saigon') => {
-    setActiveRegion(region);
-    const map = mapRef.current;
-    if (!map) return;
-
-    if (region === 'all') {
-      const allBounds = L.latLngBounds(HERITAGE_SITES.map(s => [s.lat, s.lng]));
-      map.flyToBounds(allBounds, { padding: [50, 50], duration: 1.2 });
-    } else if (region === 'hanoi') {
-      map.flyTo([21.032, 105.836], 15, { duration: 1.2 });
-      const hanoiSite = HERITAGE_SITES.find(s => s.city === 'hanoi');
-      if (hanoiSite) focusSite(hanoiSite);
-    } else if (region === 'hue') {
-      const hueSite = HERITAGE_SITES.find(s => s.city === 'hue');
-      if (hueSite) focusSite(hueSite);
-    } else if (region === 'saigon') {
-      const sgSite = HERITAGE_SITES.find(s => s.city === 'saigon');
-      if (sgSite) focusSite(sgSite);
-    }
-  };
-
+  // Sync active marker visual state without recreating markers
   useEffect(() => {
-    if (!mapContainerRef.current) return;
-    if (mapRef.current) return;
-
-    const osmStandard = L.tileLayer('https://tile.openstreetmap.de/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
-      className: 'heritage-standard-tiles',
+    Object.entries(markerElsRef.current).forEach(([id, refs]) => {
+      const isActive = id === activeSite.id;
+      refs.pin.classList.toggle('is-active', isActive);
+      refs.pulse.style.display = isActive ? 'block' : 'none';
     });
-    const esriSatellite = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      {
-        maxZoom: 18,
-        attribution: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics',
+  }, [activeSite.id]);
+
+  // Initialize MapLibre GL 3D Map
+  useEffect(() => {
+    const container = mapContainerRef.current;
+    if (!container) return;
+
+    const initial = HERITAGE_SITES.find((s) => s.id === initialSiteId) || HERITAGE_SITES[1];
+
+    const map = new maplibregl.Map({
+      container,
+      center: [initial.lng, initial.lat],
+      zoom: initial.zoom ?? 17.2,
+      pitch: initial.pitch ?? 60,
+      bearing: initial.bearing ?? 18,
+      maxPitch: 78,
+      attributionControl: { compact: true },
+      style: {
+        version: 8,
+        sources: {
+          'esri-satellite': {
+            type: 'raster',
+            tiles: [
+              'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            ],
+            tileSize: 256,
+            maxzoom: 19,
+            attribution: 'Esri World Imagery',
+          },
+          'esri-labels': {
+            type: 'raster',
+            tiles: [
+              'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+            ],
+            tileSize: 256,
+            maxzoom: 18,
+          },
+          'esri-topo': {
+            type: 'raster',
+            tiles: [
+              'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+            ],
+            tileSize: 256,
+            maxzoom: 18,
+            attribution: 'Esri World Topo',
+          },
+          'carto-dark': {
+            type: 'raster',
+            tiles: [
+              'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
+            ],
+            tileSize: 256,
+            maxzoom: 19,
+            attribution: 'CARTO',
+          },
+          'terrain-dem': {
+            type: 'raster-dem',
+            tiles: [
+              'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+            ],
+            encoding: 'terrarium',
+            tileSize: 256,
+            maxzoom: 15,
+          },
+          'heritage-arcs': {
+            type: 'geojson',
+            data: HERITAGE_ARCS_GEOJSON,
+          },
+        },
+        layers: [
+          {
+            id: 'layer-satellite',
+            type: 'raster',
+            source: 'esri-satellite',
+            layout: { visibility: 'visible' },
+          },
+          {
+            id: 'layer-labels',
+            type: 'raster',
+            source: 'esri-labels',
+            paint: { 'raster-opacity': 0.78 },
+            layout: { visibility: 'visible' },
+          },
+          {
+            id: 'layer-topo',
+            type: 'raster',
+            source: 'esri-topo',
+            layout: { visibility: 'none' },
+          },
+          {
+            id: 'layer-hillshade',
+            type: 'hillshade',
+            source: 'terrain-dem',
+            layout: { visibility: 'none' },
+            paint: {
+              'hillshade-exaggeration': 0.55,
+              'hillshade-shadow-color': '#0d1c16',
+              'hillshade-highlight-color': '#faf7f0',
+            },
+          },
+          {
+            id: 'layer-dark',
+            type: 'raster',
+            source: 'carto-dark',
+            layout: { visibility: 'none' },
+          },
+          {
+            id: 'heritage-arcs-glow',
+            type: 'line',
+            source: 'heritage-arcs',
+            paint: {
+              'line-color': '#d4af37',
+              'line-width': 6,
+              'line-opacity': 0.22,
+              'line-blur': 4,
+            },
+          },
+          {
+            id: 'heritage-arcs-line',
+            type: 'line',
+            source: 'heritage-arcs',
+            paint: {
+              'line-color': '#d4af37',
+              'line-width': 1.8,
+              'line-opacity': 0.85,
+              'line-dasharray': [2.5, 2],
+            },
+          },
+        ],
       },
-    );
-
-    tileLayersRef.current = { osmStandard, esriSatellite };
-
-    // Khởi tạo bản đồ với OpenStreetMap tiêu chuẩn (ấm áp, rõ đường phố, không bị lóa)
-    const map = L.map(mapContainerRef.current, {
-      center: [activeSite.lat, activeSite.lng],
-      zoom: 16.5,
-      zoomControl: false,
-      scrollWheelZoom: true,
-      attributionControl: true,
-      layers: [osmStandard],
     });
 
     mapRef.current = map;
 
-    setTimeout(() => {
-      map.invalidateSize();
-    }, 250);
+    const updateTelemetry = () => {
+      const center = map.getCenter();
+      const zoom = map.getZoom();
+      const pitch = map.getPitch();
+      const bearing = map.getBearing();
 
-    // Tạo các điểm ghim di sản trên bản đồ
+      if (telCoordsRef.current) {
+        telCoordsRef.current.textContent = `${center.lat.toFixed(4)}° N · ${center.lng.toFixed(4)}° E`;
+      }
+      if (telZoomRef.current) {
+        telZoomRef.current.textContent = `Z ${zoom.toFixed(1)}`;
+      }
+      if (telPitchRef.current) {
+        telPitchRef.current.textContent = `${Math.round(pitch)}°`;
+      }
+      if (telBearingRef.current) {
+        const normalized = Math.round(((bearing % 360) + 360) % 360);
+        telBearingRef.current.textContent = `${normalized}°`;
+      }
+      if (compassArrowRef.current) {
+        compassArrowRef.current.style.transform = `rotate(${-bearing}deg)`;
+      }
+    };
+
+    map.on('load', () => {
+      try {
+        map.setTerrain({ source: 'terrain-dem', exaggeration: 1.65 });
+      } catch {
+        // Fallback gracefully if terrain DEM is unsupported
+      }
+
+      try {
+        map.setSky({
+          'sky-color': '#183028',
+          'sky-horizon-blend': 0.55,
+          'horizon-color': '#d6c6a8',
+          'horizon-fog-blend': 0.72,
+          'fog-color': '#e8dcc8',
+          'fog-ground-blend': 0.35,
+        });
+      } catch {
+        // Ignore if MapLibre sky isn't supported in WebGL context
+      }
+
+      updateTelemetry();
+    });
+
+    map.on('move', updateTelemetry);
+    map.on('mousedown', stopOrbit);
+    map.on('touchstart', stopOrbit);
+    map.on('wheel', stopOrbit);
+
+    // Mount custom photo markers
+    const createdMarkers: maplibregl.Marker[] = [];
     HERITAGE_SITES.forEach((site) => {
-      const isInitialActive = site.id === activeSite.id;
-      
-      const icon = L.divIcon({
-        className: 'heritage-custom-pin',
-        html: `
-          <div class="heritage-map-pin${isInitialActive ? ' heritage-map-pin--selected' : ''}">
-            <span>${site.mapLabel}</span>
-            <i aria-hidden="true"></i>
-          </div>
-        `,
-        iconSize: [38, 44],
-        iconAnchor: [19, 44],
-        popupAnchor: [0, -42],
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hm3d-marker';
+      btn.setAttribute('aria-label', site.name);
+
+      const pin = document.createElement('div');
+      pin.className = `hm3d-pin${site.id === initial.id ? ' is-active' : ''}`;
+
+      const pulse = document.createElement('div');
+      pulse.className = 'hm3d-pulse';
+      pulse.style.display = site.id === initial.id ? 'block' : 'none';
+
+      const img = document.createElement('img');
+      img.className = 'hm3d-thumb';
+      img.src = resolve3DPreview(site.slug)?.poster || resolveImageUrl(site.heroImage);
+      img.alt = site.name;
+      img.loading = 'lazy';
+
+      pin.appendChild(pulse);
+      pin.appendChild(img);
+
+      const stem = document.createElement('div');
+      stem.className = 'hm3d-stem';
+
+      const label = document.createElement('span');
+      label.className = 'hm3d-label';
+      label.textContent = site.name;
+
+      btn.appendChild(pin);
+      btn.appendChild(stem);
+      btn.appendChild(label);
+
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        flyToSite(site);
+        setDrawerOpen(true);
       });
 
-      const marker = L.marker([site.lat, site.lng], { 
-        icon,
-        title: `${site.mapLabel} · ${site.name}`,
-        alt: `${site.mapLabel} · ${site.name}`,
-        keyboard: true,
-        zIndexOffset: isInitialActive ? 1000 : 100 - parseInt(site.id),
-      }).addTo(map);
+      markerElsRef.current[site.id] = { pin, pulse };
 
-      const locSite = getLocalizedSite(site);
+      const marker = new maplibregl.Marker({
+        element: btn,
+        anchor: 'bottom',
+      })
+        .setLngLat([site.lng, site.lat])
+        .addTo(map);
 
-      // Tooltip khi di chuột
-      marker.bindTooltip(`<b>${locSite.mapLabel} · ${locSite.name}</b> (${locSite.epoch.split('(')[0].trim()})`, {
-        direction: 'top',
-        offset: [0, -44],
-        className: 'heritage-map-tooltip',
-      });
-
-      // Popup thông tin thanh lịch
-      const popupHtml = `
-        <div style="
-          font-family: 'Be Vietnam Pro', sans-serif;
-          min-width: 210px;
-          padding: 6px 2px;
-          background: #FAF7F0;
-          color: #1B1E1B;
-        ">
-          <div style="font-family: 'Playfair Display', serif; font-size: 10px; color: #B88A44; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700;">
-            ${locSite.mapLabel} · ${locSite.epoch.split('(')[0].trim()}
-          </div>
-          <h4 style="font-family: 'Playfair Display', serif; font-size: 15px; font-weight: bold; color: #142820; margin: 3px 0;">
-            ${locSite.name}
-          </h4>
-          <p style="font-size: 11px; color: #4A4A4A; margin: 0 0 6px 0; line-height: 1.35;">
-            ${locSite.location}
-          </p>
-          <div style="font-size: 9.5px; color: #8A7246; font-family: monospace; border-top: 1px solid rgba(184, 138, 68, 0.2); padding-top: 4px;">
-            ${t('mapPage.coordinates', 'Tọa độ')}: ${formatCoordinates(locSite)}
-          </div>
-        </div>
-      `;
-
-      marker.bindPopup(popupHtml, {
-        className: 'heritage-atelier-popup',
-        closeButton: true,
-      });
-
-      marker.on('click', () => {
-        focusSite(site);
-      });
-
-      markersRef.current[site.id] = marker;
+      createdMarkers.push(marker);
     });
 
     return () => {
+      stopOrbit();
+      createdMarkers.forEach((m) => m.remove());
+      markerElsRef.current = {};
       map.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [flyToSite, initialSiteId, stopOrbit]);
 
-  // Cập nhật nội dung Popup & Tooltip khi thay đổi ngôn ngữ
-  useEffect(() => {
-    if (!mapRef.current) return;
-    HERITAGE_SITES.forEach((site) => {
-      const marker = markersRef.current[site.id];
-      if (!marker) return;
-      const locSite = getLocalizedSite(site);
-      const popupHtml = `
-        <div style="
-          font-family: 'Be Vietnam Pro', sans-serif;
-          min-width: 210px;
-          padding: 6px 2px;
-          background: #FAF7F0;
-          color: #1B1E1B;
-        ">
-          <div style="font-family: 'Playfair Display', serif; font-size: 10px; color: #B88A44; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700;">
-            ${locSite.mapLabel} · ${locSite.epoch.split('(')[0].trim()}
-          </div>
-          <h4 style="font-family: 'Playfair Display', serif; font-size: 15px; font-weight: bold; color: #142820; margin: 3px 0;">
-            ${locSite.name}
-          </h4>
-          <p style="font-size: 11px; color: #4A4A4A; margin: 0 0 6px 0; line-height: 1.35;">
-            ${locSite.location}
-          </p>
-          <div style="font-size: 9.5px; color: #8A7246; font-family: monospace; border-top: 1px solid rgba(184, 138, 68, 0.2); padding-top: 4px;">
-            ${t('mapPage.coordinates', 'Tọa độ')}: ${formatCoordinates(locSite)}
-          </div>
-        </div>
-      `;
-      marker.setPopupContent(popupHtml);
-      marker.setTooltipContent(`<b>${locSite.mapLabel} · ${locSite.name}</b> (${locSite.epoch.split('(')[0].trim()})`);
-    });
-  }, [language, t]);
+  // Switch map style layers
+  const handleStyleChange = (mode: MapStyleMode) => {
+    setStyleMode(mode);
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
 
-  // Khi chuyển tab trên mobile, điều chỉnh lại kích thước viewport của Leaflet
-  useEffect(() => {
-    if (mobileTab === 'map' && mapRef.current) {
-      const timer = window.setTimeout(() => {
-        mapRef.current?.invalidateSize();
-      }, 120);
-      return () => window.clearTimeout(timer);
+    const vis = (show: boolean) => (show ? 'visible' : 'none');
+    try {
+      map.setLayoutProperty('layer-satellite', 'visibility', vis(mode === 'satellite'));
+      map.setLayoutProperty('layer-labels', 'visibility', vis(mode === 'satellite'));
+      map.setLayoutProperty('layer-topo', 'visibility', vis(mode === 'relief'));
+      map.setLayoutProperty('layer-hillshade', 'visibility', vis(mode === 'relief'));
+      map.setLayoutProperty('layer-dark', 'visibility', vis(mode === 'dark'));
+    } catch {
+      // Ignore if layers are not yet ready
     }
-  }, [mobileTab]);
+  };
+
+  const toggle3DMode = () => {
+    const next = !is3D;
+    is3DRef.current = next;
+    setIs3D(next);
+    const map = mapRef.current;
+    if (!map) return;
+
+    try {
+      if (next) {
+        map.setTerrain({ source: 'terrain-dem', exaggeration: 1.65 });
+      } else {
+        map.setTerrain(null);
+      }
+    } catch {
+      // ignore
+    }
+
+    map.easeTo({
+      pitch: next ? (activeSite.pitch ?? 58) : 0,
+      duration: 900,
+    });
+  };
+
+  const toggleOrbit = () => {
+    if (isOrbitingRef.current) {
+      stopOrbit();
+      return;
+    }
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (!is3DRef.current) {
+      is3DRef.current = true;
+      setIs3D(true);
+      map.easeTo({ pitch: 58, duration: 600 });
+    }
+
+    isOrbitingRef.current = true;
+    setIsOrbiting(true);
+
+    const step = () => {
+      if (!isOrbitingRef.current || !mapRef.current) return;
+      mapRef.current.rotateTo((mapRef.current.getBearing() + 0.16) % 360, {
+        duration: 0,
+      });
+      orbitRafRef.current = window.requestAnimationFrame(step);
+    };
+    orbitRafRef.current = window.requestAnimationFrame(step);
+  };
+
+  const cycleSite = (delta: number) => {
+    const idx = HERITAGE_SITES.findIndex((s) => s.id === activeSite.id);
+    const nextIdx = (idx + delta + HERITAGE_SITES.length) % HERITAGE_SITES.length;
+    flyToSite(HERITAGE_SITES[nextIdx]);
+  };
+
+  const currentIdx = HERITAGE_SITES.findIndex((s) => s.id === activeSite.id);
 
   return (
-    <div className="heritage-map bg-paper border border-brass/40 corner-frame shadow-xl overflow-hidden flex flex-col">
-      {/* 0. Mobile Switcher: Map View vs List View with Liquid Animation */}
-      <div className="lg:hidden flex justify-center border-b border-paper-border bg-paper-warm py-2 px-3">
-        <LiquidMediaSelector<'map' | 'list'>
-          options={[
-            {
-              id: 'map',
-              label: t('mapPage.mapViewTab', 'Bản Đồ Di Sản'),
-              icon: Compass,
-            },
-            {
-              id: 'list',
-              label: t('mapPage.listViewTab', 'Danh Sách Di Tích'),
-              icon: Layers,
-              badge: HERITAGE_SITES.length,
-            },
-          ]}
-          activeId={mobileTab}
-          onChange={(newTab) => setMobileTab(newTab)}
-          variant="paper"
-          size="sm"
-          className="w-full max-w-sm justify-center"
-          ariaLabel={t('mapPage.mapViewTab', 'Chuyển chế độ xem bản đồ')}
-        />
-      </div>
+    <div
+      className={`hm3d-root ${
+        compactHeight ? 'h-[540px] sm:h-[620px]' : 'h-full'
+      }`}
+    >
+      {/* MapLibre WebGL Canvas */}
+      <div ref={mapContainerRef} className="absolute inset-0 h-full w-full" />
 
-      <div className="flex flex-col lg:flex-row flex-1">
-        {/* Cột Trái: Bộ điều hướng danh sách & Hồ sơ chi tiết Spotlight di sản */}
-        <div className={`w-full lg:w-[400px] xl:w-[430px] bg-paper-warm border-b lg:border-b-0 lg:border-r border-paper-border p-4 sm:p-5 flex-col shrink-0 z-20 space-y-4 ${
-          mobileTab === 'list' ? 'flex' : 'hidden lg:flex'
-        }`}>
-        {/* 1. Bộ lọc vùng miền */}
-        <div className="grid grid-cols-4 gap-1 p-1 bg-paper border border-paper-border text-xs font-mono">
-          <button
-            type="button"
-            onClick={() => flyToRegion('all')}
-            className={`py-1.5 px-1 text-center transition-colors text-[11px] ${
-              activeRegion === 'all'
-                ? 'bg-forest text-brass font-bold shadow-xs'
-                : 'text-charcoal-muted hover:text-forest'
-            }`}
-          >
-            {t('mapPage.allVietnam', 'Toàn Cảnh')}
-          </button>
-          <button
-            type="button"
-            onClick={() => flyToRegion('hanoi')}
-            className={`py-1.5 px-1 text-center transition-colors text-[11px] ${
-              activeRegion === 'hanoi'
-                ? 'bg-forest text-brass font-bold shadow-xs'
-                : 'text-charcoal-muted hover:text-forest'
-            }`}
-          >
-            {cityLabels.hanoi[language] || 'Hà Nội'} (3)
-          </button>
-          <button
-            type="button"
-            onClick={() => flyToRegion('hue')}
-            className={`py-1.5 px-1 text-center transition-colors text-[11px] ${
-              activeRegion === 'hue'
-                ? 'bg-forest text-brass font-bold shadow-xs'
-                : 'text-charcoal-muted hover:text-forest'
-            }`}
-          >
-            {cityLabels.hue[language] || 'Huế'} (1)
-          </button>
-          <button
-            type="button"
-            onClick={() => flyToRegion('saigon')}
-            className={`py-1.5 px-1 text-center transition-colors text-[11px] ${
-              activeRegion === 'saigon'
-                ? 'bg-forest text-brass font-bold shadow-xs'
-                : 'text-charcoal-muted hover:text-forest'
-            }`}
-          >
-            {cityLabels.saigon[language] || 'Sài Gòn'} (1)
-          </button>
-        </div>
-
-        {/* 3. Danh sách công trình thu gọn */}
-        <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1 no-scrollbar border-b border-paper-border pb-3">
-          {HERITAGE_SITES.map((site) => {
-            const isSelected = activeSite.id === site.id;
-            const locSite = getLocalizedSite(site);
-            return (
-              <button
-                key={site.id}
-                type="button"
-                onClick={() => focusSite(site)}
-                className={`w-full text-left px-3 py-2 border transition-all flex items-center justify-between gap-3 cursor-pointer ${
-                  isSelected
-                    ? 'bg-forest text-paper border-brass font-semibold shadow-xs'
-                    : 'bg-paper border-paper-border text-charcoal hover:border-brass/70'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-[10px]">
-                    <span className={`font-sans uppercase tracking-wider font-bold ${isSelected ? 'text-brass' : 'text-brass-dark'}`}>
-                      {cityLabels[site.city]?.[language] || site.cityName.split('—')[0].trim()}
-                    </span>
-                    <span className={isSelected ? 'text-paper/60' : 'text-charcoal-muted'}>
-                      • {locSite.epoch.split('(')[0].trim()}
-                    </span>
-                  </div>
-                  <div className="font-serif text-xs sm:text-sm font-bold truncate">
-                    {locSite.name}
-                  </div>
-                </div>
-
-                <span className={`text-[10px] font-mono px-1.5 py-0.5 border ${
-                  isSelected 
-                    ? 'border-brass/50 bg-forest-dark text-brass font-bold' 
-                    : 'border-paper-border bg-paper-warm text-charcoal-muted'
-                }`}>
-                  {site.mapLabel}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* 4. Hồ Sơ Di Sản Spotlight (Chỉ 3D Tinh Giản, Tối Giản Chữ) */}
-        <div className="space-y-2.5 pt-1">
-          {/* Khung hiển thị Mô hình 3D tinh xảo */}
-          <div className="relative aspect-[16/11] w-full overflow-hidden border border-brass/40 bg-[#121814] shadow-inner rounded-[2px] group">
-            <div className="heritage-3d-stage-glow pointer-events-none" aria-hidden="true" />
-            
-            {/* Header nhỏ góc trên: Nhãn 3D và Nút phóng to toàn màn hình */}
-            <div className="absolute top-2 left-2.5 right-2.5 z-10 flex items-center justify-between pointer-events-none">
-              <span className="font-mono text-[9.5px] uppercase tracking-wider text-brass bg-black/60 px-2 py-0.5 border border-brass/30 backdrop-blur-xs">
-                ◇ 3D MODEL
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsFullscreen3D(true)}
-                className="pointer-events-auto text-paper/70 hover:text-brass bg-black/60 p-1 border border-white/10 hover:border-brass/40 backdrop-blur-xs transition-colors cursor-pointer"
-                title={t('mapPage.expand', 'Phóng to 3D toàn màn hình')}
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <model-viewer
-              key={`${activeSite.slug}-sidebar-3d`}
-              src={resolve3DModelUrl(activeSite.slug)}
-              poster={resolve3DPreview(activeSite.slug)?.poster || resolveImageUrl(activeSite.heroImage, VIETTORIA_IMAGES.productHighlight)}
-              alt={`Mô hình 3D ${currentSite.name}`}
-              camera-controls
-              auto-rotate=""
-              rotation-per-second="6deg"
-              shadow-intensity="1.2"
-              shadow-softness="0.75"
-              exposure="1.05"
-              loading="lazy"
-              reveal="auto"
-              interaction-prompt="none"
-              style={{ width: '100%', height: '100%', backgroundColor: 'transparent', touchAction: 'pan-y' }}
-              className="absolute inset-0 h-full w-full"
-            />
-          </div>
-
-          {/* Chi tiết di sản tối giản chữ: Tên, Địa danh · Niên đại và Tọa độ */}
-          <div className="flex items-end justify-between gap-3 pt-0.5">
-            <div className="min-w-0">
-              <h4 className="font-serif text-lg font-bold text-forest leading-tight truncate">
-                {currentSite.name}
-              </h4>
-              <p className="text-[11px] text-charcoal-muted font-sans mt-0.5 truncate">
-                {currentSite.cityName.split('—')[0].trim()} · {currentSite.epoch.split('(')[0].trim()}
-              </p>
-            </div>
-            <span className="font-mono text-[10px] text-brass-dark shrink-0">
-              {formatCoordinates(activeSite)}
+      {/* Top-Left: Atlas Title & Region Jumpers */}
+      <div className="pointer-events-none absolute left-3 top-3 sm:left-5 sm:top-5 z-20 flex flex-col gap-2 max-w-[calc(100%-84px)]">
+        <div className="pointer-events-auto hm3d-glass inline-flex flex-wrap items-center gap-1.5 rounded-full px-2.5 py-1.5">
+          <div className="flex items-center gap-1.5 px-2 text-brass-light">
+            <Compass className="h-3.5 w-3.5" />
+            <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] hidden sm:inline">
+              {t('mapPage.subtitle', 'Bản Đồ 3D Thực Địa')}
             </span>
           </div>
-
-          {/* Nút hành động chính: Mở trang khảo cứu 3D chi tiết */}
-          <Link
-            to={`/products/${activeSite.slug}`}
-            className="w-full inline-flex items-center justify-center gap-2 border border-brass bg-forest text-paper px-4 py-2 text-xs font-sans font-bold tracking-wider uppercase hover:bg-forest-muted transition-colors shadow-xs group"
-          >
-            <span>{t('mapPage.exploreMonument3D', 'Khảo Cứu 3D Chi Tiết')}</span>
-            <ArrowRight className="w-3.5 h-3.5 text-brass transition-transform group-hover:translate-x-1" />
-          </Link>
+          <div className="h-3.5 w-px bg-paper/15 hidden sm:block" />
+          {(
+            [
+              { id: 'all', label: t('map.allRegions', 'Toàn quốc') },
+              { id: 'hanoi', label: t('map.hanoi', 'Hà Nội') },
+              { id: 'hue', label: t('map.hue', 'Huế') },
+              { id: 'saigon', label: t('map.saigon', 'Sài Gòn') },
+            ] as const
+          ).map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => jumpToRegion(r.id)}
+              className={`rounded-full px-2.5 py-1 font-sans text-[11px] font-semibold transition-all ${
+                activeRegion === r.id
+                  ? 'bg-brass text-forest shadow-sm'
+                  : 'text-paper/80 hover:bg-paper/10 hover:text-paper'
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Cột Phải: Khung nhìn Bản đồ Leaflet (100% THOÁNG ĐÃNG, KHÔNG BỊ CHE) */}
-      <div 
-        className={`relative flex-1 bg-paper-warm overflow-hidden ${
-          compactHeight ? 'min-h-[440px] lg:min-h-[520px]' : 'min-h-[480px] lg:min-h-[640px]'
-        } ${mobileTab === 'map' ? 'block h-[68svh] lg:h-auto' : 'hidden lg:block'}`}
-      >
-        {/* Container DOM Bản đồ Leaflet */}
-        <div 
-          ref={mapContainerRef} 
-          className="absolute inset-0 w-full h-full z-10 heritage-map-canvas"
-        />
-
-        {/* Cụm điều khiển nổi góc trên bên phải (Tối giản, không che bản đồ) */}
-        <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 flex items-center gap-1.5 bg-paper/95 p-1 border border-paper-border shadow-md backdrop-blur-sm">
+      {/* Top-Right: Style Switcher, 3D/2D, Orbit & Zoom Controls */}
+      <div className="pointer-events-none absolute right-3 top-3 sm:right-5 sm:top-5 z-20 flex flex-col items-end gap-2">
+        <div className="pointer-events-auto hm3d-glass flex items-center gap-1 rounded-full p-1">
           <button
             type="button"
-            onClick={() => toggleMapLayer(mapLayerType === 'satellite' ? 'standard' : 'satellite')}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-sans font-medium text-charcoal hover:text-forest hover:bg-paper-warm transition-colors cursor-pointer"
-            title={mapLayerType === 'satellite' ? 'Chuyển sang bản đồ phẳng' : 'Chuyển sang ảnh vệ tinh'}
+            onClick={() => handleStyleChange('satellite')}
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              styleMode === 'satellite'
+                ? 'bg-brass text-forest'
+                : 'text-paper/80 hover:text-paper'
+            }`}
+            title="Vệ tinh 3D"
           >
-            <Layers className="w-3.5 h-3.5 text-brass" />
-            <span>{mapLayerType === 'satellite' ? t('mapPage.standardView', 'Bản Đồ') : t('mapPage.satelliteView', 'Vệ Tinh')}</span>
-          </button>
-
-          <span className="w-px h-3.5 bg-paper-border" aria-hidden="true" />
-
-          <button
-            type="button"
-            onClick={() => flyToRegion('all')}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-sans font-medium text-charcoal hover:text-forest hover:bg-paper-warm transition-colors cursor-pointer"
-            title={t('mapPage.allVietnam', 'Toàn cảnh Việt Nam')}
-          >
-            <Compass className="w-3.5 h-3.5 text-brass" />
-            <span>{t('mapPage.allVietnam', 'Toàn Cảnh')}</span>
-          </button>
-
-          <span className="w-px h-3.5 bg-paper-border" aria-hidden="true" />
-
-          <button
-            type="button"
-            onClick={() => mapRef.current?.zoomIn()}
-            className="p-1 text-charcoal hover:text-forest transition-colors font-bold text-sm px-1.5 leading-none cursor-pointer"
-            title="Phóng to"
-          >
-            +
+            <Globe2 className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">{t('map.layerSatellite', 'Vệ tinh')}</span>
           </button>
           <button
             type="button"
-            onClick={() => mapRef.current?.zoomOut()}
-            className="p-1 text-charcoal hover:text-forest transition-colors font-bold text-sm px-1.5 leading-none cursor-pointer"
-            title="Thu nhỏ"
+            onClick={() => handleStyleChange('relief')}
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              styleMode === 'relief'
+                ? 'bg-brass text-forest'
+                : 'text-paper/80 hover:text-paper'
+            }`}
+            title="Địa hình"
           >
-            −
+            <Mountain className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">{t('map.layerRelief', 'Địa hình')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleStyleChange('dark')}
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              styleMode === 'dark'
+                ? 'bg-brass text-forest'
+                : 'text-paper/80 hover:text-paper'
+            }`}
+            title="Bản đồ đêm"
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">{t('map.layerDark', 'Đêm')}</span>
           </button>
         </div>
 
-        {/* Huy hiệu thông báo công trình đang chọn góc dưới bên trái (Desktop view) */}
-        <div className="hidden lg:flex absolute bottom-4 left-4 z-20 pointer-events-none bg-paper/95 border border-paper-border px-3.5 py-2 shadow-md backdrop-blur-sm items-center gap-2.5 text-xs text-forest max-w-md">
-          <span className="h-2 w-2 rounded-full bg-brass shrink-0 animate-ping" />
-          <div className="min-w-0 truncate">
-            <span className="font-serif font-bold">{currentSite.name}</span>
-            <span className="text-charcoal-muted ml-1.5 text-[11px] truncate">({currentSite.location})</span>
-          </div>
-        </div>
-
-        {/* Mobile Floating Site Preview Card on Map */}
-        {mobileCardOpen && activeSite && (
-          <div className="lg:hidden absolute bottom-3 inset-x-3 z-30 animate-fade-up">
-            <div className="bg-[#FAF7F0] border-2 border-brass/60 p-3 shadow-2xl rounded-[2px] relative flex gap-3 items-center">
-              <img
-                src={resolveImageUrl(activeSite.heroImage, VIETTORIA_IMAGES.productHighlight)}
-                alt={currentSite.name}
-                className="w-16 h-16 object-cover rounded-[1px] border border-paper-border shrink-0 bg-forest"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[9.5px] uppercase tracking-wider text-brass-dark font-bold truncate">
-                    {currentSite.cityName.split('—')[0].trim()} · {activeSite.mapLabel}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setMobileCardOpen(false)}
-                    className="text-charcoal-muted hover:text-forest p-1 cursor-pointer"
-                    aria-label="Đóng xem trước"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <h4 className="font-serif text-sm font-bold text-forest truncate mt-0.5">
-                  {currentSite.name}
-                </h4>
-                <div className="mt-1 flex items-center justify-between">
-                  <span className="text-[10px] text-charcoal-muted font-mono truncate">
-                    {activeSite.epoch.split('(')[0].trim()}
-                  </span>
-                  <Link
-                    to={`/products/${activeSite.slug}`}
-                    className="inline-flex items-center gap-1 text-[10.5px] font-sans font-bold uppercase tracking-wider text-forest hover:text-brass"
-                  >
-                    <span>Khảo cứu 3D</span>
-                    <ArrowRight className="w-3 h-3 text-brass" />
-                  </Link>
-                </div>
-              </div>
+        <div className="pointer-events-auto hm3d-glass flex items-center gap-1 rounded-full p-1">
+          <button
+            type="button"
+            onClick={toggle3DMode}
+            className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-bold transition-colors ${
+              is3D ? 'bg-brass text-forest' : 'text-paper/80 hover:text-paper'
+            }`}
+          >
+            {is3D ? '3D' : '2D'}
+          </button>
+          <button
+            type="button"
+            onClick={toggleOrbit}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              isOrbiting
+                ? 'bg-brass text-forest'
+                : 'text-paper/80 hover:text-paper'
+            }`}
+            title={t('map.orbit360', 'Bay xoay 360° quanh di sản')}
+          >
+            <Orbit className={`h-3.5 w-3.5 ${isOrbiting ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">360°</span>
+          </button>
+          <div className="h-3.5 w-px bg-paper/15" />
+          <button
+            type="button"
+            onClick={() => mapRef.current?.zoomIn({ duration: 300 })}
+            className="rounded-full p-1.5 text-paper/80 hover:bg-paper/10 hover:text-paper"
+            aria-label="Phóng to"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => mapRef.current?.zoomOut({ duration: 300 })}
+            className="rounded-full p-1.5 text-paper/80 hover:bg-paper/10 hover:text-paper"
+            aria-label="Thu nhỏ"
+          >
+            <Minus className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              stopOrbit();
+              mapRef.current?.easeTo({ bearing: 0, duration: 500 });
+            }}
+            className="rounded-full p-1.5 text-paper/80 hover:bg-paper/10 hover:text-paper"
+            title="Hướng Bắc"
+            aria-label="Đưa về hướng Bắc"
+          >
+            <div ref={compassArrowRef} className="transition-transform duration-75">
+              <Compass className="h-3.5 w-3.5 text-brass-light" />
             </div>
-          </div>
-        )}
-      </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((v) => !v)}
+            className="hidden lg:inline-flex rounded-full p-1.5 text-paper/80 hover:bg-paper/10 hover:text-paper"
+            title={drawerOpen ? 'Thu gọn hồ sơ' : 'Mở hồ sơ di sản'}
+            aria-label="Bật/tắt bảng hồ sơ"
+          >
+            {drawerOpen ? (
+              <PanelRightClose className="h-3.5 w-3.5 text-brass-light" />
+            ) : (
+              <PanelRightOpen className="h-3.5 w-3.5 text-brass-light" />
+            )}
+          </button>
+        </div>
       </div>
 
-      {/* Modal Triển Lãm 3D Toàn Màn Hình (Khi người dùng bấm Phóng To 3D) */}
-      {isFullscreen3D && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-md animate-fade-in"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Mô hình 3D ${currentSite.name}`}
-        >
-          <div className="relative w-full max-w-4xl h-[85vh] border border-brass/50 bg-[#121915] flex flex-col overflow-hidden shadow-2xl rounded-[3px]">
-            {/* Header Modal */}
-            <div className="flex items-center justify-between border-b border-brass/30 px-5 py-3.5 bg-forest-dark/80">
-              <div>
-                <span className="font-sans text-[10px] font-bold uppercase tracking-widest text-brass block">
-                  {currentSite.epoch} · {currentSite.cityName}
-                </span>
-                <h3 className="font-serif text-xl font-bold text-paper mt-0.5">
-                  {currentSite.name}
-                </h3>
-              </div>
+      {/* Bottom-Left: Live Geodetic Telemetry HUD */}
+      <div className="pointer-events-none absolute bottom-4 left-3 sm:left-5 z-20 hidden sm:flex items-center gap-3 hm3d-glass-subtle rounded-full px-3.5 py-1.5 font-mono text-[10.5px] text-paper/85">
+        <span ref={telCoordsRef} className="text-brass-light">
+          {formatCoordinates(activeSite)}
+        </span>
+        <span className="h-3 w-px bg-paper/20" />
+        <span>
+          Z: <strong ref={telZoomRef}>{activeSite.zoom?.toFixed(1) ?? '17.0'}</strong>
+        </span>
+        <span>
+          PITCH: <strong ref={telPitchRef}>{activeSite.pitch ?? 60}°</strong>
+        </span>
+        <span>
+          HDG: <strong ref={telBearingRef}>0°</strong>
+        </span>
+      </div>
 
+      {/* Desktop Right Field Dossier Drawer */}
+      {drawerOpen && (
+        <aside className="hidden lg:flex flex-col absolute right-5 top-28 bottom-5 z-20 w-[380px] rounded-xl hm3d-glass text-paper overflow-hidden">
+          {/* Quick Site Switcher Strip */}
+          <div className="flex items-center justify-between border-b border-paper/10 px-4 py-3">
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-brass-light">
+                {currentSite.code}
+              </span>
+              <span className="text-paper/30">·</span>
+              <span className="font-mono text-[10px] text-paper/65">
+                {String(currentIdx + 1).padStart(2, '0')}/{String(HERITAGE_SITES.length).padStart(2, '0')}
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => setIsFullscreen3D(false)}
-                className="p-2 text-paper/70 hover:text-paper hover:bg-white/10 rounded transition-colors cursor-pointer"
-                aria-label={t('common.close', 'Đóng')}
+                onClick={() => cycleSite(-1)}
+                className="rounded-full border border-paper/15 p-1 text-paper/80 hover:border-brass hover:text-brass-light transition-colors"
+                aria-label="Di sản trước"
               >
-                <X className="w-5 h-5" />
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => cycleSite(1)}
+                className="rounded-full border border-paper/15 p-1 text-paper/80 hover:border-brass hover:text-brass-light transition-colors"
+                aria-label="Di sản tiếp theo"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>
+          </div>
 
-            {/* Sân khấu 3D bảo tàng tối */}
-            <div className="relative flex-1 heritage-3d-dark-stage overflow-hidden">
-              <div className="heritage-3d-stage-glow pointer-events-none" aria-hidden="true" />
+          {/* Scrollable Dossier Body */}
+          <div className="hm3d-scroll flex-1 overflow-y-auto p-4 space-y-4">
+            {/* Quick Site Pills */}
+            <div className="flex flex-wrap gap-1.5">
+              {HERITAGE_SITES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => flyToSite(s)}
+                  className={`rounded-full px-2.5 py-1 text-[10.5px] font-semibold transition-all ${
+                    s.id === activeSite.id
+                      ? 'bg-brass text-forest'
+                      : 'border border-paper/15 text-paper/75 hover:border-brass/60 hover:text-paper'
+                  }`}
+                >
+                  {s.mapLabel} · {s.name}
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-brass">
+                {currentSite.epoch}
+              </p>
+              <h2 className="mt-1 font-serif text-2xl font-bold text-paper leading-tight">
+                {currentSite.name}
+              </h2>
+              <p className="text-xs text-paper/65 mt-0.5">{currentSite.subName}</p>
+            </div>
+
+            {/* Inline 3D Preview */}
+            <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-brass/30 bg-[#07110d]">
               <model-viewer
-                key={`${activeSite.slug}-fullscreen-3d`}
-                src={resolve3DModelUrl(activeSite.slug)}
-                poster={resolve3DPreview(activeSite.slug)?.poster || resolveImageUrl(activeSite.heroImage, VIETTORIA_IMAGES.productHighlight)}
+                key={`dossier-${currentSite.slug}`}
+                src={resolve3DModelUrl(currentSite.slug)}
+                poster={resolve3DPreview(currentSite.slug)?.poster}
                 alt={`Mô hình 3D ${currentSite.name}`}
                 camera-controls
                 auto-rotate=""
-                rotation-per-second="6deg"
+                rotation-per-second="14deg"
                 shadow-intensity="1.2"
-                shadow-softness="0.75"
                 exposure="1.05"
-                loading="eager"
-                reveal="auto"
                 interaction-prompt="none"
-                style={{ width: '100%', height: '100%', backgroundColor: 'transparent', touchAction: 'pan-y' }}
-                className="absolute inset-0 h-full w-full"
+                style={{ width: '100%', height: '100%', backgroundColor: 'transparent' }}
               />
+              <button
+                type="button"
+                onClick={() => setIsFullscreen3D(true)}
+                className="absolute right-2.5 top-2.5 z-10 inline-flex items-center gap-1 rounded-full bg-forest-dark/85 border border-brass/40 px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-brass-light hover:bg-brass hover:text-forest transition-colors"
+              >
+                <Maximize2 className="h-3 w-3" />
+                <span>3D Full</span>
+              </button>
             </div>
 
-            {/* Footer Modal */}
-            <div className="flex items-center justify-between border-t border-brass/30 px-5 py-3 bg-forest-dark/90">
-              <span className="font-mono text-xs text-brass">
-                📍 {formatCoordinates(activeSite)}
-              </span>
-              <Link
-                to={`/products/${activeSite.slug}`}
-                className="inline-flex items-center gap-2 border border-brass bg-brass px-4 py-2 text-xs font-semibold text-forest hover:bg-brass-light transition-colors"
+            <div className="grid grid-cols-2 gap-2 rounded-lg border border-paper/10 bg-paper/5 p-2.5 font-mono text-[10px]">
+              <div>
+                <span className="block text-paper/45 uppercase">Tọa độ</span>
+                <span className="text-brass-light">{formatCoordinates(currentSite)}</span>
+              </div>
+              <div>
+                <span className="block text-paper/45 uppercase">Cao độ địa hình</span>
+                <span className="text-paper">+{currentSite.elevationM ?? 10}m ASL</span>
+              </div>
+            </div>
+
+            <p className="text-xs leading-relaxed text-paper/80">{currentSite.description}</p>
+          </div>
+
+          {/* Dossier Footer CTA */}
+          <div className="border-t border-paper/10 p-4">
+            <Link
+              to={`/products/${currentSite.slug}`}
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-brass px-4 py-2.5 text-xs font-sans font-bold uppercase tracking-wider text-forest hover:bg-brass-light transition-colors"
+            >
+              <span>{t('map.viewDetail', 'Khám phá hồ sơ 3D')}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </aside>
+      )}
+
+      {/* Mobile Bottom Dossier Sheet */}
+      <div className="lg:hidden absolute inset-x-3 bottom-3 z-20">
+        <div className="hm3d-glass rounded-xl p-3 text-paper">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileSheetExpanded((v) => !v)}
+              className="min-w-0 flex-1 text-left"
+            >
+              <p className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-brass-light">
+                {currentSite.code} · {currentSite.epoch}
+              </p>
+              <h3 className="font-serif text-lg font-bold truncate">{currentSite.name}</h3>
+            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => cycleSite(-1)}
+                className="rounded-full border border-paper/20 p-1.5 text-paper/80"
+                aria-label="Trước"
               >
-                <span>{t('mapPage.exploreMonument3D', 'Khảo Cứu Tác Phẩm Có Chỉ Dẫn Chi Tiết')}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => cycleSite(1)}
+                className="rounded-full border border-paper/20 p-1.5 text-paper/80"
+                aria-label="Tiếp"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <Link
+                to={`/products/${currentSite.slug}`}
+                className="rounded-full bg-brass px-3 py-1.5 text-[11px] font-bold text-forest"
+              >
+                3D →
               </Link>
+            </div>
+          </div>
+
+          {mobileSheetExpanded && (
+            <div className="mt-3 pt-3 border-t border-paper/10 space-y-2.5">
+              <p className="text-xs text-paper/80 leading-relaxed">{currentSite.description}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {HERITAGE_SITES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => flyToSite(s)}
+                    className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                      s.id === activeSite.id
+                        ? 'bg-brass text-forest'
+                        : 'border border-paper/15 text-paper/75'
+                    }`}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Fullscreen 3D Inspector Modal */}
+      {isFullscreen3D && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
+          <div className="relative w-full max-w-4xl rounded-2xl border border-brass/40 bg-forest-dark p-4 sm:p-6 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-brass">
+                  {currentSite.code} · {currentSite.epoch}
+                </p>
+                <h3 className="font-serif text-xl sm:text-2xl font-bold text-paper">
+                  {currentSite.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsFullscreen3D(false)}
+                className="rounded-full border border-paper/20 p-2 text-paper/80 hover:border-brass hover:text-brass-light"
+                aria-label="Đóng"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="aspect-[16/10] w-full rounded-xl overflow-hidden border border-brass/25 bg-[#07110d]">
+              <model-viewer
+                key={`modal-${currentSite.slug}`}
+                src={resolve3DModelUrl(currentSite.slug)}
+                poster={resolve3DPreview(currentSite.slug)?.poster}
+                alt={`Mô hình 3D ${currentSite.name}`}
+                camera-controls
+                auto-rotate=""
+                rotation-per-second="14deg"
+                shadow-intensity="1.2"
+                exposure="1.05"
+                interaction-prompt="none"
+                style={{ width: '100%', height: '100%', backgroundColor: 'transparent' }}
+              />
             </div>
           </div>
         </div>
