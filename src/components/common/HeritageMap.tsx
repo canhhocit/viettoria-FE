@@ -231,19 +231,14 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerElsRef = useRef<Record<string, { pin: HTMLDivElement; pulse: HTMLDivElement }>>({});
-  const is3DRef = useRef(true);
-
-  const telCoordsRef = useRef<HTMLSpanElement>(null);
-  const telZoomRef = useRef<HTMLSpanElement>(null);
-  const telPitchRef = useRef<HTMLSpanElement>(null);
-  const telBearingRef = useRef<HTMLSpanElement>(null);
+  const is3DRef = useRef(false);
   const compassArrowRef = useRef<HTMLDivElement>(null);
 
   const [activeSite, setActiveSite] = useState<HeritageSiteLocation>(
     () => HERITAGE_SITES.find((s) => s.id === initialSiteId) || HERITAGE_SITES[1]
   );
   const [activeRegion, setActiveRegion] = useState<'all' | 'hanoi' | 'hue' | 'saigon'>('all');
-  const [is3D, setIs3D] = useState(true);
+  const [is3D, setIs3D] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [isFullscreen3D, setIsFullscreen3D] = useState(false);
@@ -287,12 +282,12 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
 
     map.flyTo({
       center: [site.lng, site.lat],
-      zoom: site.zoom ?? 15.8,
-      pitch: is3DRef.current ? (site.pitch ?? 32) : 0,
-      bearing: site.bearing ?? 0,
-      duration: 1600,
+      zoom: 15.4,
+      pitch: is3DRef.current ? 40 : 0,
+      bearing: 0,
+      duration: 1500,
       essential: true,
-      curve: 1.35,
+      curve: 1.3,
     });
   }, []);
 
@@ -330,7 +325,7 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     });
   }, [activeSite.id]);
 
-  // Initialize Verified Crisp CARTO Voyager Vector GL Map
+  // Initialize Crisp CARTO Voyager @2x Retina Map
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container) return;
@@ -339,51 +334,38 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
 
     const map = new maplibregl.Map({
       container,
-      style: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
       center: [initial.lng, initial.lat],
-      zoom: initial.zoom ?? 16.0,
-      pitch: initial.pitch ?? 34,
-      bearing: initial.bearing ?? 12,
-      maxPitch: 60,
+      zoom: 15.4,
+      pitch: 0,
+      bearing: 0,
+      maxPitch: 55,
       attributionControl: { compact: true },
-    });
-
-    mapRef.current = map;
-
-    const updateTelemetry = () => {
-      const center = map.getCenter();
-      const zoom = map.getZoom();
-      const pitch = map.getPitch();
-      const bearing = map.getBearing();
-
-      if (telCoordsRef.current) {
-        telCoordsRef.current.textContent = `${center.lat.toFixed(4)}° N · ${center.lng.toFixed(4)}° E`;
-      }
-      if (telZoomRef.current) {
-        telZoomRef.current.textContent = `Z ${zoom.toFixed(1)}`;
-      }
-      if (telPitchRef.current) {
-        telPitchRef.current.textContent = `${Math.round(pitch)}°`;
-      }
-      if (telBearingRef.current) {
-        const normalized = Math.round(((bearing % 360) + 360) % 360);
-        telBearingRef.current.textContent = `${normalized}°`;
-      }
-      if (compassArrowRef.current) {
-        compassArrowRef.current.style.transform = `rotate(${-bearing}deg)`;
-      }
-    };
-
-    map.on('load', () => {
-      try {
-        if (!map.getSource('heritage-arcs')) {
-          map.addSource('heritage-arcs', {
+      style: {
+        version: 8,
+        sources: {
+          'carto-voyager': {
+            type: 'raster',
+            tiles: [
+              'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
+              'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
+              'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
+            ],
+            tileSize: 256,
+            maxzoom: 19,
+            attribution: '© OpenStreetMap · © CARTO',
+          },
+          'heritage-arcs': {
             type: 'geojson',
             data: HERITAGE_ARCS_GEOJSON,
-          });
-        }
-        if (!map.getLayer('heritage-arcs-glow')) {
-          map.addLayer({
+          },
+        },
+        layers: [
+          {
+            id: 'layer-voyager',
+            type: 'raster',
+            source: 'carto-voyager',
+          },
+          {
             id: 'heritage-arcs-glow',
             type: 'line',
             source: 'heritage-arcs',
@@ -393,10 +375,8 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
               'line-opacity': 0.25,
               'line-blur': 4,
             },
-          });
-        }
-        if (!map.getLayer('heritage-arcs-line')) {
-          map.addLayer({
+          },
+          {
             id: 'heritage-arcs-line',
             type: 'line',
             source: 'heritage-arcs',
@@ -406,16 +386,18 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
               'line-opacity': 0.85,
               'line-dasharray': [2.5, 2],
             },
-          });
-        }
-      } catch {
-        // Ignore if style doesn't allow custom layer injection
-      }
-
-      updateTelemetry();
+          },
+        ],
+      },
     });
 
-    map.on('move', updateTelemetry);
+    mapRef.current = map;
+
+    map.on('rotate', () => {
+      if (compassArrowRef.current) {
+        compassArrowRef.current.style.transform = `rotate(${-map.getBearing()}deg)`;
+      }
+    });
 
     // Mount custom photo markers
     const createdMarkers: maplibregl.Marker[] = [];
@@ -486,8 +468,8 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
     if (!map) return;
 
     map.easeTo({
-      pitch: next ? (activeSite.pitch ?? 34) : 0,
-      duration: 650,
+      pitch: next ? 40 : 0,
+      duration: 600,
     });
   };
 
@@ -589,23 +571,6 @@ export const HeritageMap: React.FC<HeritageMapProps> = ({
             )}
           </button>
         </div>
-      </div>
-
-      {/* Bottom-Left: Compact Coordinates Pill */}
-      <div className="pointer-events-none absolute bottom-4 left-3 sm:left-5 z-20 hidden sm:flex items-center gap-3 hm3d-glass-subtle rounded-full px-3.5 py-1.5 font-mono text-[10.5px] text-paper/90">
-        <span ref={telCoordsRef} className="text-brass-light">
-          {formatCoordinates(activeSite)}
-        </span>
-        <span className="h-3 w-px bg-paper/20" />
-        <span>
-          Z: <strong ref={telZoomRef}>{activeSite.zoom?.toFixed(1) ?? '16.0'}</strong>
-        </span>
-        <span>
-          PITCH: <strong ref={telPitchRef}>{activeSite.pitch ?? 34}°</strong>
-        </span>
-        <span>
-          HDG: <strong ref={telBearingRef}>0°</strong>
-        </span>
       </div>
 
       {/* Desktop Right Field Dossier Drawer */}
